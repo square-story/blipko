@@ -1,3 +1,4 @@
+import { recurringScheduleLabel } from "../../../utils/recurringSchedule";
 import { Bucket, User } from "@prisma/client";
 import {
   Affordability,
@@ -227,6 +228,7 @@ export class FinancialDataTools implements IFinancialDataTools {
         kind: r.kind,
         amount: formatMoney(Number(r.amount)),
         dayOfMonth: r.dayOfMonth,
+        schedule: recurringScheduleLabel(r),
         bucket: r.bucket ?? null,
         category: r.categoryId ? (nameById.get(r.categoryId) ?? null) : null,
         note: r.note ?? null,

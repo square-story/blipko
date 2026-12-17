@@ -20,11 +20,32 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getMenuList } from "@/lib/menu-list";
+import { searchTransactions, type TransactionSearchResult } from "@/lib/actions/search";
 import { usePrivacyStore } from "@/hooks/use-privacy-store";
 
 export function CommandMenu() {
     const [open, setOpen] = React.useState(false);
     const router = useRouter();
+    const [query, setQuery] = React.useState("");
+    const [results, setResults] = React.useState<TransactionSearchResult[]>([]);
+    const [searching, setSearching] = React.useState(false);
+    const [searchError, setSearchError] = React.useState(false);
+
+    React.useEffect(() => {
+        let active = true;
+        setResults([]);
+        setSearchError(false);
+        if (!open || query.trim().length < 2) { setSearching(false); return; }
+        setSearching(true);
+        const timer = setTimeout(() => {
+            searchTransactions(query).then((rows) => {
+                if (active) setResults(rows);
+            }).catch(() => {
+                if (active) setSearchError(true);
+            }).finally(() => { if (active) setSearching(false); });
+        }, 250);
+        return () => { active = false; clearTimeout(timer); };
+    }, [open, query]);
     const menuList = getMenuList();
     const privacyOn = usePrivacyStore((s) => s.on);
     const setPrivacyOn = usePrivacyStore((s) => s.setOn);
@@ -53,6 +74,7 @@ export function CommandMenu() {
                 className={cn(
                     "relative h-8 w-8 justify-center rounded-full sm:rounded-[0.5rem] bg-background text-sm font-normal text-muted-foreground shadow-none lg:w-64 lg:justify-start lg:pr-12"
                 )}
+                aria-label="Search dashboard"
                 onClick={() => setOpen(true)}
             >
                 <Search className="h-4 w-4 lg:hidden" />
@@ -63,9 +85,19 @@ export function CommandMenu() {
                 </kbd>
             </Button>
             <CommandDialog open={open} onOpenChange={setOpen}>
-                <CommandInput placeholder="Type a command or search..." />
+                <CommandInput placeholder="Search pages or transaction notes..." value={query} onValueChange={setQuery} />
                 <CommandList>
-                    <CommandEmpty>No results found.</CommandEmpty>
+                    <CommandEmpty>{searching ? "Searching transactions…" : searchError ? "Transaction search unavailable. Try again." : "No results found."}</CommandEmpty>
+                    {results.length > 0 && (
+                        <CommandGroup heading="Transactions">
+                            {results.map((result) => (
+                                <CommandItem key={result.id} value={`${query} ${result.id}`} onSelect={() => runCommand(() => router.push(result.href))}>
+                                    <span className="text-muted-foreground">{result.kind}</span>
+                                    <span className="truncate">{result.note}</span>
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
+                    )}
                     {menuList.map((group, index) => (
                         <React.Fragment key={index}>
                             <CommandGroup heading={group.groupLabel || "General"}>

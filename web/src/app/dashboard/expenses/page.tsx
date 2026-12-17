@@ -1,3 +1,4 @@
+import { AddExpenseButton } from "./_components/add-expense-button";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
 import { TransactionsTabs } from "@/components/transactions-tabs";
 import { ExpenseTable } from "./expense-table";
@@ -6,6 +7,7 @@ import { getCategories } from "@/lib/actions/categories";
 
 interface PageProps {
     searchParams: Promise<{
+        add?: string;
         page?: string;
         perPage?: string;
         search?: string;
@@ -41,7 +43,10 @@ export default async function Page({ searchParams }: PageProps) {
     return (
         <ContentLayout title="Transactions">
             <div className="space-y-4">
-                <TransactionsTabs />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <TransactionsTabs />
+                    <AddExpenseButton categories={categories} initiallyOpen={params.add === "1"} />
+                </div>
                 <ExpenseTable
                     data={data}
                     pageCount={pageCount}

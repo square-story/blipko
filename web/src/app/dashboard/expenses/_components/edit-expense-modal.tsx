@@ -31,17 +31,18 @@ import {
   ResponsiveModalDescription,
   ResponsiveModalFooter,
 } from "@/components/ui/responsive-modal";
-import { updateExpense, type ExpenseData } from "@/lib/actions/expenses";
+import { createExpense, updateExpense, type ExpenseData } from "@/lib/actions/expenses";
 import {
-  expenseEditSchema,
-  type ExpenseEditInput,
+  expenseCreateSchema,
+  type ExpenseCreateInput,
 } from "@/lib/validations/expense";
 import type { CategoryStat } from "@/lib/actions/categories";
 import { CategoryCombobox } from "@/components/category-combobox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/lib/toast";
 
 interface EditExpenseModalProps {
-  expense: ExpenseData;
+  expense?: ExpenseData;
   categories: CategoryStat[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -57,36 +58,39 @@ export function EditExpenseModal({
   const [isPending, startTransition] = useTransition();
   const [dateOpen, setDateOpen] = useState(false);
 
-  const form = useForm<ExpenseEditInput>({
-    resolver: zodResolver(expenseEditSchema),
+  const form = useForm<ExpenseCreateInput>({
+    resolver: zodResolver(expenseCreateSchema),
     defaultValues: {
-      amount: expense.amount,
-      date: expense.date,
-      categoryId: expense.categoryId ?? undefined,
-      note: expense.note ?? "",
+      amount: expense?.amount ?? 0,
+      date: expense?.date ?? new Date(),
+      categoryId: expense?.categoryId ?? undefined,
+      note: expense?.note ?? "",
+      bucket: expense?.bucket ?? "NEEDS",
     },
   });
 
   useEffect(() => {
     if (open) {
       form.reset({
-        amount: expense.amount,
-        date: expense.date,
-        categoryId: expense.categoryId ?? undefined,
-        note: expense.note ?? "",
+        amount: expense?.amount ?? 0,
+        date: expense?.date ?? new Date(),
+        categoryId: expense?.categoryId ?? undefined,
+        note: expense?.note ?? "",
+        bucket: expense?.bucket ?? "NEEDS",
       });
     }
   }, [open, expense, form]);
 
-  const onSubmit = (data: ExpenseEditInput) => {
+  const onSubmit = (data: ExpenseCreateInput) => {
     startTransition(async () => {
-      const res = await updateExpense(expense.id, data);
+      const res = expense ? await updateExpense(expense.id, data) : await createExpense(data);
       if (!res.success) {
         toast.error(res.message ?? "Failed to update expense");
         return;
       }
+      const movedToBox = "movedToBox" in res ? res.movedToBox : undefined;
       toast.success(
-        res.movedToBox ? `Moved to "${res.movedToBox}"` : "Expense updated",
+        movedToBox ? `Moved to "${movedToBox}"` : expense ? "Expense updated" : "Expense added",
       );
       onOpenChange(false);
       router.refresh();
@@ -97,9 +101,9 @@ export function EditExpenseModal({
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent>
         <ResponsiveModalHeader>
-          <ResponsiveModalTitle>Edit Expense</ResponsiveModalTitle>
+          <ResponsiveModalTitle>{expense ? "Edit Expense" : "Add Expense"}</ResponsiveModalTitle>
           <ResponsiveModalDescription>
-            Update the amount, date, category, or note for this expense.
+            {expense ? "Update the amount, date, category, or note for this expense." : "Record a one-off expense. A chosen category sets its budget bucket."}
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
         <Form {...form}>
@@ -164,6 +168,25 @@ export function EditExpenseModal({
                 )}
               />
 
+              {!expense && <FormField
+                control={form.control}
+                name="bucket"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Bucket (when uncategorised)</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                      <SelectContent>
+                        <SelectItem value="NEEDS">Needs</SelectItem>
+                        <SelectItem value="WANTS">Wants</SelectItem>
+                        <SelectItem value="SAVINGS">Savings</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />}
+
               <FormField
                 control={form.control}
                 name="categoryId"
@@ -197,7 +220,7 @@ export function EditExpenseModal({
 
             <ResponsiveModalFooter>
               <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
-                Save Changes
+                {isPending ? "Saving…" : expense ? "Save Changes" : "Add Expense"}
               </Button>
             </ResponsiveModalFooter>
           </form>

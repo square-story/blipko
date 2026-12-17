@@ -243,14 +243,18 @@ model CategoryMemory {
   @@index([userId, hits])
 }
 
-// A repeating income/expense the scheduler auto-posts each month on dayOfMonth.
+// A repeating income/expense/box contribution on a calendar schedule.
 model RecurringRule {
   id               String          @id @default(cuid())
   userId           String
   user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind             RecurringKind
   amount           Decimal         @db.Decimal(12, 2)
-  dayOfMonth       Int // 1–28
+  dayOfMonth       Int // 1–31; clamped to the last day of short months
+  frequency        String          @default("MONTHLY") // MONTHLY | WEEKLY | YEARLY
+  dayOfWeek        Int? // 0 (Sunday)–6; WEEKLY
+  monthOfYear      Int? // 1–12; YEARLY
+  isMonthEnd       Boolean         @default(false)
   bucket           Bucket? // for EXPENSE
   categoryId       String?
   category         Category?       @relation(fields: [categoryId], references: [id])
@@ -264,7 +268,7 @@ model RecurringRule {
   box              Box?            @relation(fields: [boxId], references: [id])
   note             String?
   isActive         Boolean         @default(true)
-  // "YYYY-MM" of the last auto-post — idempotency for the daily job.
+  // Last occurrence key: YYYY-MM, W:YYYY-MM-DD, or Y:YYYY.
   lastPostedKey    String?
 
   createdAt DateTime @default(now())

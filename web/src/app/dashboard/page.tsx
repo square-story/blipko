@@ -1,3 +1,4 @@
+import { telegramBotUrl } from "@/lib/telegram-link";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
@@ -240,13 +241,17 @@ async function OverviewSection({
                 <Card className="reveal-rise">
                     <CardHeader>
                         <CardTitle>Recent Expenses</CardTitle>
-                        <CardDescription>Latest spends this month</CardDescription>
+                        <CardDescription>Latest spends this cycle</CardDescription>
                     </CardHeader>
                     <CardContent>
                         {recentExpenses.length === 0 ? (
-                            <p className="py-8 text-center text-sm text-muted-foreground">
-                                No expenses logged yet this month.
-                            </p>
+                            <div className="space-y-3 py-8 text-center">
+                                <p className="text-sm text-muted-foreground">No expenses logged yet this cycle.</p>
+                                <div className="flex flex-wrap justify-center gap-2">
+                                    <Button asChild size="sm"><Link href="/dashboard/expenses?add=1">Add Expense</Link></Button>
+                                    <Button asChild size="sm" variant="outline"><Link href={telegramBotUrl}>Open Telegram</Link></Button>
+                                </div>
+                            </div>
                         ) : (
                             <div className="space-y-3">
                                 {recentExpenses.map((e) => (

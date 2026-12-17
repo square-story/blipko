@@ -89,3 +89,10 @@ export function getMenuList(): Group[] {
     },
   ];
 }
+
+export function isMenuActive(pathname: string, href: string): boolean {
+  if (href === "/dashboard") return pathname === href;
+  if (href === "/dashboard/expenses" && pathname === "/dashboard/income")
+    return true;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}

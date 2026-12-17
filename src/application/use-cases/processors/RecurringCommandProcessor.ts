@@ -5,6 +5,7 @@ import {
 } from "./MessageProcessor";
 import { IRecurringRuleRepository } from "../../../domain/repositories/IRecurringRuleRepository";
 import { IMessagingPlatform } from "../../interfaces/IMessagingPlatform";
+import { recurringScheduleLabel } from "../../../utils/recurringSchedule";
 import { sanitizeMd } from "../budgetMath";
 
 // Handles the plain "recurring"/"/recurring" command (pre-AI): lists the user's
@@ -39,7 +40,7 @@ export class RecurringCommandProcessor implements MessageProcessor {
           ? sanitizeMd(rule.note)
           : rule.kind.toLowerCase();
         const direction = rule.kind === "INCOME" ? "+" : "-";
-        return `${direction}₹${Number(rule.amount).toLocaleString("en-IN")} · ${label}\n📅 Day ${rule.dayOfMonth} of each month`;
+        return `${direction}₹${Number(rule.amount).toLocaleString("en-IN")} · ${label}\n📅 ${recurringScheduleLabel(rule)}`;
       });
       body = `🔁 Your recurring rules\n\n${lines.join("\n\n")}\n\nManage them in the dashboard under Recurring.`;
     }

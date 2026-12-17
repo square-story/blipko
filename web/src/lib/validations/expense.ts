@@ -11,3 +11,14 @@ export const expenseEditSchema = z.object({
 });
 
 export type ExpenseEditInput = z.infer<typeof expenseEditSchema>;
+
+export const expenseCreateSchema = expenseEditSchema.extend({
+  amount: z
+    .number()
+    .positive("Must be positive")
+    .max(99_999_999.99)
+    .multipleOf(0.01, "Use at most two decimal places"),
+  bucket: z.enum(["NEEDS", "WANTS", "SAVINGS"]),
+});
+
+export type ExpenseCreateInput = z.infer<typeof expenseCreateSchema>;

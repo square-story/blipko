@@ -98,7 +98,7 @@ export function buildProductFacts(dashboardUrl: string): ProductFacts {
       },
       {
         name: "Recurring income and expenses",
-        what: 'Set up repeating items once — "rent 8000 on 1st every month" — and they post themselves each cycle.',
+        what: 'Set up repeating items once — "rent 8000 on 1st every month" — and they post themselves on schedule. The dashboard also supports weekly, yearly, and last-day-of-month schedules.',
         why: "Rent, salary, EMIs and subscriptions are the predictable bulk of a month; logging them by hand is the boring part.",
       },
       {
@@ -158,7 +158,7 @@ export function buildProductFacts(dashboardUrl: string): ProductFacts {
     dashboard: {
       url: dashboardUrl,
       whatItIsFor:
-        "Charts and trends, the full transaction list with CSV export, bank statement import (CSV), editing categories and their monthly limits, changing which category an income is filed under, managing recurring rules, and all settings including income and reminder intensity.",
+        "Charts and trends, the full transaction list with CSV export, bank statement import (CSV), editing categories and their monthly limits, changing which category an income is filed under, adding one-off expenses and income, searching transaction notes, managing monthly, weekly, yearly and month-end recurring rules, and all settings including income and reminder intensity.",
       howToConnect:
         "Sign in on the dashboard, then tap Connect Telegram there to link this chat. Income and reminder settings are set up on the dashboard, not in chat. Categories do not have to be set up at all — the bot creates one the first time you spend on something, and the dashboard is where you rename them or give them a monthly limit.",
     },

@@ -74,6 +74,11 @@ export function RecurringFormModal({
       kind: rule?.kind ?? "EXPENSE",
       amount: rule?.amount ?? 0,
       dayOfMonth: rule?.dayOfMonth ?? 1,
+      frequency:
+        (rule?.frequency as "MONTHLY" | "WEEKLY" | "YEARLY") ?? "MONTHLY",
+      dayOfWeek: rule?.dayOfWeek ?? 1,
+      monthOfYear: rule?.monthOfYear ?? 1,
+      isMonthEnd: rule?.isMonthEnd ?? false,
       bucket: rule?.bucket ?? "NEEDS",
       categoryId: rule?.categoryId ?? undefined,
       incomeCategoryId: rule?.incomeCategoryId ?? undefined,
@@ -83,6 +88,8 @@ export function RecurringFormModal({
   });
 
   const kind = form.watch("kind");
+  const frequency = form.watch("frequency") ?? "MONTHLY";
+  const isMonthEnd = form.watch("isMonthEnd");
 
   useEffect(() => {
     if (open) {
@@ -90,6 +97,11 @@ export function RecurringFormModal({
         kind: rule?.kind ?? "EXPENSE",
         amount: rule?.amount ?? 0,
         dayOfMonth: rule?.dayOfMonth ?? 1,
+        frequency:
+          (rule?.frequency as "MONTHLY" | "WEEKLY" | "YEARLY") ?? "MONTHLY",
+        dayOfWeek: rule?.dayOfWeek ?? 1,
+        monthOfYear: rule?.monthOfYear ?? 1,
+        isMonthEnd: rule?.isMonthEnd ?? false,
         bucket: rule?.bucket ?? "NEEDS",
         categoryId: rule?.categoryId ?? undefined,
         incomeCategoryId: rule?.incomeCategoryId ?? undefined,
@@ -114,14 +126,13 @@ export function RecurringFormModal({
         toast.success("Updated recurring item");
       } else {
         toast.signature("Recurring set up", {
-          description: "It'll post automatically each cycle",
+          description: "It'll post automatically on your chosen schedule",
         });
       }
       setOpen(false);
       onSaved();
     });
   };
-
 
   return (
     <ResponsiveModal open={open} onOpenChange={setOpen}>
@@ -140,7 +151,7 @@ export function RecurringFormModal({
             {isEditing ? "Edit Recurring Item" : "Add Recurring Item"}
           </ResponsiveModalTitle>
           <ResponsiveModalDescription>
-            This item will automatically be logged on the specified day each month.
+            This item will automatically be logged on your chosen schedule.
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
         <Form {...form}>
@@ -152,7 +163,10 @@ export function RecurringFormModal({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Type</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select
+                      onValueChange={field.onChange}
+                      defaultValue={field.value}
+                    >
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue />
@@ -190,23 +204,152 @@ export function RecurringFormModal({
 
               <FormField
                 control={form.control}
-                name="dayOfMonth"
+                name="frequency"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Day of Month (1–28)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={28}
-                        {...field}
-                        onChange={(e) => field.onChange(Number(e.target.value))}
-                      />
-                    </FormControl>
+                    <FormLabel>Frequency</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="MONTHLY">Monthly</SelectItem>
+                        <SelectItem value="WEEKLY">Weekly</SelectItem>
+                        <SelectItem value="YEARLY">Yearly</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+              {frequency === "WEEKLY" ? (
+                <FormField
+                  control={form.control}
+                  name="dayOfWeek"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Weekday</FormLabel>
+                      <Select
+                        value={String(field.value)}
+                        onValueChange={(value) => field.onChange(Number(value))}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {[
+                            "Sunday",
+                            "Monday",
+                            "Tuesday",
+                            "Wednesday",
+                            "Thursday",
+                            "Friday",
+                            "Saturday",
+                          ].map((day, index) => (
+                            <SelectItem key={day} value={String(index)}>
+                              {day}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : (
+                <>
+                  {frequency === "YEARLY" && (
+                    <FormField
+                      control={form.control}
+                      name="monthOfYear"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Month</FormLabel>
+                          <Select
+                            value={String(field.value)}
+                            onValueChange={(value) =>
+                              field.onChange(Number(value))
+                            }
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {Array.from({ length: 12 }, (_, i) => (
+                                <SelectItem key={i} value={String(i + 1)}>
+                                  {new Intl.DateTimeFormat("en", {
+                                    month: "long",
+                                  }).format(new Date(2000, i, 1))}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                  <FormField
+                    control={form.control}
+                    name="isMonthEnd"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>When</FormLabel>
+                        <Select
+                          value={field.value ? "LAST" : "DAY"}
+                          onValueChange={(value) =>
+                            field.onChange(value === "LAST")
+                          }
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="DAY">Day of month</SelectItem>
+                            <SelectItem value="LAST">
+                              Last day of month
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </FormItem>
+                    )}
+                  />
+                  {!isMonthEnd && (
+                    <FormField
+                      control={form.control}
+                      name="dayOfMonth"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Day of Month (1–31)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              min={1}
+                              max={31}
+                              {...field}
+                              onChange={(e) =>
+                                field.onChange(Number(e.target.value))
+                              }
+                            />
+                          </FormControl>
+                          <p className="text-xs text-muted-foreground">
+                            Shorter months use their last day.
+                          </p>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </>
+              )}
 
               {kind === "EXPENSE" && (
                 <FormField
@@ -221,7 +364,8 @@ export function RecurringFormModal({
                         onChange={(id, category) => {
                           field.onChange(id);
                           // Adopt the picked category's bucket.
-                          if (category) form.setValue("bucket", category.bucket);
+                          if (category)
+                            form.setValue("bucket", category.bucket);
                         }}
                       />
                       <FormMessage />
@@ -286,7 +430,10 @@ export function RecurringFormModal({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Bucket</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select
+                        onValueChange={field.onChange}
+                        defaultValue={field.value}
+                      >
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue />
@@ -311,7 +458,10 @@ export function RecurringFormModal({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Box</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value}
+                      >
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Choose a box" />
@@ -348,7 +498,11 @@ export function RecurringFormModal({
             />
 
             <ResponsiveModalFooter>
-              <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
+              <Button
+                type="submit"
+                disabled={isPending}
+                className="w-full sm:w-auto"
+              >
                 {isEditing ? "Save Changes" : "Add Item"}
               </Button>
             </ResponsiveModalFooter>

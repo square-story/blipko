@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/responsive-modal";
 import {
   updateIncome,
+  createIncome,
   type IncomeData,
   type IncomeCategoryOption,
 } from "@/lib/actions/income";
@@ -47,12 +48,13 @@ import {
 } from "@/components/ui/select";
 import {
   incomeEditSchema,
+  incomeCreateSchema,
   type IncomeEditInput,
 } from "@/lib/validations/income";
 import { toast } from "@/lib/toast";
 
 interface EditIncomeModalProps {
-  income: IncomeData;
+  income?: IncomeData;
   categories: IncomeCategoryOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -69,37 +71,37 @@ export function EditIncomeModal({
   const [dateOpen, setDateOpen] = useState(false);
 
   const form = useForm<IncomeEditInput>({
-    resolver: zodResolver(incomeEditSchema),
+    resolver: zodResolver(income ? incomeEditSchema : incomeCreateSchema),
     defaultValues: {
-      amount: income.amount,
-      date: income.date,
+      amount: income?.amount ?? 0,
+      date: income?.date ?? new Date(),
       // ?? undefined, not ?? "" — Radix Select cannot hold an empty value.
-      categoryId: income.categoryId ?? undefined,
-      source: income.source ?? "",
-      note: income.note ?? "",
+      categoryId: income?.categoryId ?? undefined,
+      source: income?.source ?? "",
+      note: income?.note ?? "",
     },
   });
 
   useEffect(() => {
     if (open) {
       form.reset({
-        amount: income.amount,
-        date: income.date,
-        categoryId: income.categoryId ?? undefined,
-        source: income.source ?? "",
-        note: income.note ?? "",
+        amount: income?.amount ?? 0,
+        date: income?.date ?? new Date(),
+        categoryId: income?.categoryId ?? undefined,
+        source: income?.source ?? "",
+        note: income?.note ?? "",
       });
     }
   }, [open, income, form]);
 
   const onSubmit = (data: IncomeEditInput) => {
     startTransition(async () => {
-      const res = await updateIncome(income.id, data);
+      const res = income ? await updateIncome(income.id, data) : await createIncome(data);
       if (!res.success) {
         toast.error(res.message ?? "Failed to update income");
         return;
       }
-      toast.success("Income updated");
+      toast.success(income ? "Income updated" : "Income added");
       onOpenChange(false);
       router.refresh();
     });
@@ -109,9 +111,9 @@ export function EditIncomeModal({
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent>
         <ResponsiveModalHeader>
-          <ResponsiveModalTitle>Edit Income</ResponsiveModalTitle>
+          <ResponsiveModalTitle>{income ? "Edit Income" : "Add Income"}</ResponsiveModalTitle>
           <ResponsiveModalDescription>
-            Update the amount, date, category, source, or note for this income.
+            {income ? "Update the amount, date, category, source, or note for this income." : "Record money received. Choose a category to distinguish earnings from money coming back."}
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
         <Form {...form}>
@@ -251,7 +253,7 @@ export function EditIncomeModal({
 
             <ResponsiveModalFooter>
               <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
-                Save Changes
+                {isPending ? "Saving…" : income ? "Save Changes" : "Add Income"}
               </Button>
             </ResponsiveModalFooter>
           </form>

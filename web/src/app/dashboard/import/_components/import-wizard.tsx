@@ -235,6 +235,12 @@ export function ImportWizard({
               e.target.value = "";
             }}
           />
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>Use a Date and Description column, plus separate Debit and Credit columns. Dates can be YYYY-MM-DD or DD/MM/YYYY; amounts must be positive, with the other amount column empty.</p>
+            <p>Up to 1,000 transactions per file. You can map other column names after choosing a file.</p>
+            <a href="/statement-template.csv" download className="inline-block underline underline-offset-4">Download sample CSV</a>
+            <pre className="overflow-x-auto rounded-md border p-3 text-xs" aria-label="CSV format example">{"Date,Description,Debit,Credit\n2026-12-01,Groceries,250,\n2026-12-02,Salary,,30000"}</pre>
+          </div>
           {done && (
             <p className="text-sm text-muted-foreground">
               Done. See them under{" "}

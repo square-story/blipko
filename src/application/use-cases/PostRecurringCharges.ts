@@ -7,12 +7,13 @@ import { ICategoryRepository } from "../../domain/repositories/ICategoryReposito
 import { IBoxRepository } from "../../domain/repositories/IBoxRepository";
 import { RunInTransaction } from "../../domain/repositories/UnitOfWork";
 import { IMessagingPlatform } from "../interfaces/IMessagingPlatform";
+import { recurringOccurrenceKey } from "../../utils/recurringSchedule";
 import { postRecurringRule } from "./postRecurringRule";
 import { inLocalHourWindow, zonedParts } from "../../utils/time";
 
 // Recurring rules auto-post in the 06:00-09:59 window of the owner's local
 // timezone. A window and not a single hour because the cron tick drifts and is
-// sometimes dropped; `lastPostedKey` keeps it to one post per month regardless.
+// sometimes dropped; `lastPostedKey` keeps it to one post per occurrence.
 const RECURRING_HOUR = 6;
 const RECURRING_WINDOW_HOURS = 4;
 
@@ -20,9 +21,8 @@ export interface PostRecurringChargesResult {
   posted: number;
 }
 
-// Daily job: auto-posts each active recurring rule once per calendar month, on
-// or after its dayOfMonth, and DMs the user. Idempotent via lastPostedKey
-// ("YYYY-MM"); posting is monthly-on-dayOfMonth (independent of the payday cycle).
+// Daily job: auto-posts due calendar occurrences and DMs the user.
+// Idempotent via lastPostedKey and independent of the payday cycle.
 export class PostRecurringChargesUseCase {
   constructor(
     private readonly recurringRuleRepository: IRecurringRuleRepository,
@@ -66,14 +66,14 @@ export class PostRecurringChargesUseCase {
         )
           continue;
 
-        const monthKey = `${year}-${String(month).padStart(2, "0")}`;
-        if (rule.lastPostedKey === monthKey) continue; // already posted this month
-
-        // Clamp e.g. day 31 → the month's last day; on-or-after so a missed day
-        // still posts on the next run.
-        const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-        const dueDay = Math.min(rule.dayOfMonth, daysInMonth);
-        if (day < dueDay) continue;
+        const monthKey = recurringOccurrenceKey(rule, { year, month, day });
+        if (!monthKey || rule.lastPostedKey === monthKey) continue;
+        // Newly created weekly rules start at their next selected weekday.
+        if (rule.frequency === "WEEKLY" && rule.createdAt) {
+          const created = zonedParts(rule.createdAt, user.timezone);
+          const createdKey = `${created.year}-${String(created.month).padStart(2, "0")}-${String(created.day).padStart(2, "0")}`;
+          if (monthKey.slice(2) < createdKey) continue;
+        }
 
         await this.post(rule, monthKey, user.telegramId);
         posted++;

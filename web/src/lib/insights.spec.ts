@@ -176,6 +176,15 @@ describe("savingsRateInsight", () => {
     ).toBeNull();
   });
 
+  it("does not label a historical rate as this cycle when current income is absent", () => {
+    expect(
+      savingsRateInsight(
+        [{ trueSavingsRatePct: 0 }, { trueSavingsRatePct: null }],
+        20,
+      ),
+    ).toBeNull();
+  });
+
   it("ignores unknown cycles rather than averaging them as zero", () => {
     const out = savingsRateInsight([
       { trueSavingsRatePct: null },

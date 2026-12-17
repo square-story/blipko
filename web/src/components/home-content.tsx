@@ -19,9 +19,10 @@ interface HomeContentProps {
   session: Session | null;
   latestChangelog: { slug: string; date: string } | null;
   userCount: number;
+  telegramBotUrl: string;
 }
 
-export const HomeContent = ({ session, latestChangelog, userCount }: HomeContentProps) => {
+export const HomeContent = ({ session, latestChangelog, userCount, telegramBotUrl }: HomeContentProps) => {
   return (
     <main className="relative min-h-screen overflow-hidden bg-background">
       {/* Background glow effects */}
@@ -55,6 +56,7 @@ export const HomeContent = ({ session, latestChangelog, userCount }: HomeContent
             Text your spending to a Telegram bot in Malayalam, Manglish, Hindi or English — or just send a voice note. Blipko sorts every rupee into a 50/30/20 budget and tells you what&apos;s left before you overspend.
           </p>
           <div className="flex flex-wrap mt-8 sm:items-center gap-6">
+            <a href={telegramBotUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border px-6 py-3 text-sm font-medium hover:bg-accent">Start Telegram Bot</a>
             {session?.user ? (
               <MetalFx preset="chromatic" strength={1} >
                 <Link

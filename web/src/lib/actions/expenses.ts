@@ -7,6 +7,8 @@ import { Bucket, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import {
   expenseEditSchema,
+  expenseCreateSchema,
+  type ExpenseCreateInput,
   type ExpenseEditInput,
 } from "@/lib/validations/expense";
 import { divertExpenseToLinkedBox } from "@/lib/box-transfer";
@@ -371,4 +373,78 @@ export async function updateExpense(id: string, input: ExpenseEditInput) {
   revalidatePath("/dashboard/categories");
   revalidatePath("/dashboard/analytics");
   return { success: true, movedToBox: undefined as string | undefined };
+}
+
+export async function createExpense(input: ExpenseCreateInput) {
+  const session = await auth();
+  if (!session?.user?.id) return { success: false, message: "Unauthorized" };
+  const parsed = expenseCreateSchema.safeParse(input);
+  if (!parsed.success)
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid input",
+    };
+  const { amount, date, categoryId, note, bucket } = parsed.data;
+  const category = categoryId
+    ? await prisma.category.findFirst({
+        where: { id: categoryId, userId: session.user.id, isGroup: false },
+      })
+    : null;
+  if (categoryId && !category)
+    return { success: false, message: "Category not found" };
+
+  // Create the expense and any linked-box withdrawal together so a failed
+  // transfer cannot leave an entry in the monthly budget as well.
+  const expense = await prisma.$transaction(async (tx) => {
+    const entry = await tx.expense.create({
+      data: {
+        userId: session.user.id!,
+        amount,
+        date,
+        categoryId: category?.id ?? null,
+        bucket: category?.bucket ?? bucket,
+        note: note || null,
+        rawText: note || "Manual dashboard entry",
+        source: "TEXT",
+        confidence: 1,
+      },
+    });
+    const box = category
+      ? await tx.box.findFirst({
+          where: {
+            userId: session.user.id!,
+            categoryId: category.id,
+            isArchived: false,
+          },
+        })
+      : null;
+    if (box) {
+      await tx.boxEntry.create({
+        data: {
+          boxId: box.id,
+          userId: session.user.id!,
+          amount,
+          date,
+          direction: "OUT",
+          source: "LINKED",
+          note: note || null,
+          sourceExpenseId: entry.id,
+        },
+      });
+      await tx.expense.update({
+        where: { id: entry.id },
+        data: { isDeleted: true, deletedAt: new Date() },
+      });
+    }
+    return { id: entry.id, movedToBox: box?.name };
+  });
+  for (const path of [
+    "/dashboard",
+    "/dashboard/expenses",
+    "/dashboard/categories",
+    "/dashboard/analytics",
+    "/dashboard/boxes",
+  ])
+    revalidatePath(path);
+  return { success: true, ...expense };
 }

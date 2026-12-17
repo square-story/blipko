@@ -145,6 +145,10 @@ export function savingsRateInsight(
   rows: SavingsRateRow[],
   targetPct?: number,
 ): Insight | null {
+  // A prior known value must never be described as the current cycle.
+  if (!rows.length || rows[rows.length - 1]!.trueSavingsRatePct === null)
+    return null;
+
   const known = rows
     .map((r) => r.trueSavingsRatePct)
     .filter((v): v is number => v !== null);

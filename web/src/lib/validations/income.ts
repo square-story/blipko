@@ -13,3 +13,11 @@ export const incomeEditSchema = z.object({
 });
 
 export type IncomeEditInput = z.infer<typeof incomeEditSchema>;
+
+export const incomeCreateSchema = incomeEditSchema.extend({
+  amount: z
+    .number()
+    .positive("Must be positive")
+    .max(1_000_000_000)
+    .multipleOf(0.01, "Use at most two decimal places"),
+});

@@ -223,4 +223,68 @@ describe("PostRecurringCharges", () => {
       expect.anything(),
     );
   });
+  it("posts a weekly occurrence once and then advances to next week", async () => {
+    const rule = {
+      ...expenseRule,
+      frequency: "WEEKLY",
+      dayOfWeek: 1,
+      lastPostedKey: "W:2026-12-07",
+    };
+    recurringRuleRepository.findAllActive.mockResolvedValue([rule]);
+    expect(
+      (await useCase.execute(new Date("2026-12-14T07:00:00Z"))).posted,
+    ).toBe(1);
+    expect(recurringRuleRepository.markPosted).toHaveBeenCalledWith(
+      "rr1",
+      "W:2026-12-14",
+      expect.anything(),
+    );
+    recurringRuleRepository.findAllActive.mockResolvedValue([
+      { ...rule, lastPostedKey: "W:2026-12-14" },
+    ]);
+    expect(
+      (await useCase.execute(new Date("2026-12-15T07:00:00Z"))).posted,
+    ).toBe(0);
+    expect(
+      (await useCase.execute(new Date("2026-12-21T07:00:00Z"))).posted,
+    ).toBe(1);
+  });
+  it("does not backfill a weekly occurrence before the rule was created", async () => {
+    recurringRuleRepository.findAllActive.mockResolvedValue([
+      {
+        ...expenseRule,
+        frequency: "WEEKLY",
+        dayOfWeek: 1,
+        createdAt: new Date("2026-12-16T12:00:00Z"),
+      },
+    ]);
+    expect(
+      (await useCase.execute(new Date("2026-12-17T07:00:00Z"))).posted,
+    ).toBe(0);
+  });
+  it("posts a yearly rule once per year after its date", async () => {
+    recurringRuleRepository.findAllActive.mockResolvedValue([
+      { ...expenseRule, frequency: "YEARLY", monthOfYear: 2, dayOfMonth: 29 },
+    ]);
+    expect(
+      (await useCase.execute(new Date("2027-02-28T07:00:00Z"))).posted,
+    ).toBe(1);
+    expect(recurringRuleRepository.markPosted).toHaveBeenCalledWith(
+      "rr1",
+      "Y:2027",
+      expect.anything(),
+    );
+    recurringRuleRepository.findAllActive.mockResolvedValue([
+      {
+        ...expenseRule,
+        frequency: "YEARLY",
+        monthOfYear: 2,
+        dayOfMonth: 29,
+        lastPostedKey: "Y:2027",
+      },
+    ]);
+    expect(
+      (await useCase.execute(new Date("2027-12-31T07:00:00Z"))).posted,
+    ).toBe(0);
+  });
 });

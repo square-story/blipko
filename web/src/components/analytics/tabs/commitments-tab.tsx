@@ -43,7 +43,7 @@ export async function CommitmentsTab() {
     <>
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat>
-          <StatLabel>Committed each month</StatLabel>
+          <StatLabel>Committed this cycle</StatLabel>
           <StatValue className="font-mono tabular-nums" data-money>
             {money(totals.committed)}
           </StatValue>
@@ -73,7 +73,7 @@ export async function CommitmentsTab() {
           <StatValue className={cn("font-mono tabular-nums", TONE.positive)} data-money>
             {money(totals.recurringIncome)}
           </StatValue>
-          <StatDescription>expected each month</StatDescription>
+          <StatDescription>expected this cycle</StatDescription>
         </Stat>
       </div>
 

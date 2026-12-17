@@ -1,3 +1,4 @@
+import { AddIncomeButton } from "./_components/add-income-button";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
 import { TransactionsTabs } from "@/components/transactions-tabs";
 import { IncomeTable } from "./income-table";
@@ -39,7 +40,10 @@ export default async function Page({ searchParams }: PageProps) {
   return (
     <ContentLayout title="Transactions">
       <div className="space-y-4">
-        <TransactionsTabs />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TransactionsTabs />
+          <AddIncomeButton categories={categories} />
+        </div>
         <IncomeTable
           data={data}
           pageCount={pageCount}
