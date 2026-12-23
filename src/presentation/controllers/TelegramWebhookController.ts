@@ -9,7 +9,7 @@ import { GeminiParser } from "../../data/ai/GeminiParser";
 import { OpenAIParser } from "../../data/ai/OpenAIParser";
 import { FallbackAiParser } from "../../data/ai/FallbackAiParser";
 import { OpenAiQueryAgent } from "../../data/ai/OpenAiQueryAgent";
-import { ClaudeAssistantAgent } from "../../data/ai/ClaudeAssistantAgent";
+import { OpenAiAssistantAgent } from "../../data/ai/OpenAiAssistantAgent";
 import { AssistantWriteTools } from "../../application/use-cases/query/AssistantWriteTools";
 import { PrismaPendingActionRepository } from "../../data/repositories/PrismaPendingActionRepository";
 import { PrismaClarityScoreRepository } from "../../data/repositories/PrismaClarityScoreRepository";
@@ -99,8 +99,7 @@ const queryAgent = new OpenAiQueryAgent(financialDataTools);
 
 // The assistant lane. Off unless both the flag and a key are set, so a missing
 // key degrades to the existing query path instead of breaking the bot.
-const assistantEnabled =
-  env.ASSISTANT_ENABLED && Boolean(env.ANTHROPIC_API_KEY);
+
 const pendingActionRepository = new PrismaPendingActionRepository();
 const assistantWriteTools = new AssistantWriteTools(
   pendingActionRepository,
@@ -108,9 +107,10 @@ const assistantWriteTools = new AssistantWriteTools(
   categoryRepository,
   boxRepository,
 );
-const assistantAgent = assistantEnabled
-  ? new ClaudeAssistantAgent(financialDataTools, assistantWriteTools)
-  : null;
+const assistantAgent = new OpenAiAssistantAgent(
+  financialDataTools,
+  assistantWriteTools,
+);
 
 const processIncomingMessage = new ProcessIncomingMessageUseCase(
   aiParser,

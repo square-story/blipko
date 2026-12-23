@@ -168,8 +168,8 @@ income tabs, CSV export), category & per-category-limit editing, recurring manag
 |---|---|
 | Backend | Node.js + Express, TypeScript (strict, Clean Architecture) |
 | Database | PostgreSQL via Prisma (hosted on Railway) |
-| AI parsing | OpenAI `gpt-4o-mini` (primary) → Gemini 2.0 Flash (fallback), structured output |
-| Assistant | Claude Sonnet 5 tool-calling loop over pre-computed data tools, opt-in via env; OpenAI function-calling otherwise |
+| AI parsing | OpenAI `gpt-6-luna` (primary) → Gemini 2.5 Flash (fallback), structured output |
+| Assistant | OpenAI tool-calling assistant over pre-computed data tools |
 | Voice | Sarvam AI transcription |
 | Messaging | Telegram Bot API (webhook) |
 | Scheduler | node-cron (recurring auto-post, nudges, pruning) |
@@ -224,7 +224,7 @@ confirm the change itself. Every Telegram message ID is recorded so duplicate de
 - A PostgreSQL database URL
 - Telegram bot token (from [@BotFather](https://t.me/BotFather))
 - OpenAI and Gemini API keys (both required at boot)
-- Optional: Sarvam key for voice notes, Anthropic key for the assistant lane
+- Optional: Sarvam key for voice notes
 
 ### 1 · Install
 ```bash
@@ -243,9 +243,7 @@ cp .env.example .env
 
 The bot exits at boot if a required key is blank — better than discovering it on the first message.
 
-To turn on the **assistant lane** (Claude answers questions and can propose changes), set
-`ASSISTANT_ENABLED=true` and `ANTHROPIC_API_KEY`. Leave either unset and questions fall back to the OpenAI
-agent, so a missing key degrades rather than breaking anything.
+The OpenAI assistant answers questions and proposes changes for confirmation.
 
 ### 3 · Database
 ```bash

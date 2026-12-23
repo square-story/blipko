@@ -13,8 +13,8 @@ const user: any = {
 const answer = {
   text: "You spent *₹1,200* on Food.",
   toolCalls: [{ name: "get_spend_by_category", args: {}, result: {} }],
-  model: "claude-sonnet-5",
-  provider: "anthropic",
+  model: "gpt-6-luna",
+  provider: "openai",
   latencyMs: 1830,
   inputTokens: 900,
   outputTokens: 40,
@@ -90,8 +90,8 @@ describe("AssistantProcessor", () => {
     });
     expect(out.turnMeta).toMatchObject({
       intent: "QUERY",
-      provider: "anthropic",
-      model: "claude-sonnet-5",
+      provider: "openai",
+      model: "gpt-6-luna",
       latencyMs: 1830,
       inputTokens: 900,
       outputTokens: 40,

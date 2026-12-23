@@ -11,7 +11,7 @@ import { describeError } from "../../utils/describeError";
 
 // The single source of truth for what the assistant can do. Provider-neutral:
 // each agent renders these into its own schema dialect, so a description or a
-// dispatch rule can never drift between the OpenAI and Anthropic paths.
+// dispatch rule can never drift between assistant paths.
 //
 // The descriptions carry the anti-hallucination rules. That placement is
 // deliberate — a rule attached to the tool the model is about to pick lands
@@ -555,7 +555,7 @@ async function dispatch(
   }
 }
 
-// OpenAI hands arguments over as a JSON string; Anthropic as a parsed object.
+// Accept JSON strings and parsed objects from callers.
 function normalizeArgs(raw: unknown): Record<string, unknown> | null {
   if (raw && typeof raw === "object") return raw as Record<string, unknown>;
   if (typeof raw !== "string") return {};
@@ -582,23 +582,11 @@ function asBucket(v: unknown): Bucket | undefined {
 
 // ── Provider renderers ───────────────────────────────────────────────────────
 
-export function buildAssistantTools(
+export function buildOpenAiTools(
   categoryNames: string[],
   includeWrites = false,
 ) {
   return buildToolCatalog(categoryNames, includeWrites).map((t) => ({
-    name: t.name,
-    description: t.description,
-    input_schema: {
-      type: "object" as const,
-      properties: t.properties,
-      required: t.required,
-    },
-  }));
-}
-
-export function buildOpenAiTools(categoryNames: string[]) {
-  return buildToolCatalog(categoryNames).map((t) => ({
     type: "function" as const,
     function: {
       name: t.name,

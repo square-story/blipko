@@ -10,7 +10,9 @@ vi.mock("openai", () => ({
 
 // The real module parses process.env at import time and would fail without a
 // full .env; the agent only reads OPENAI_API_KEY.
-vi.mock("../../config/env", () => ({ env: { OPENAI_API_KEY: "test-key" } }));
+vi.mock("../../config/env", () => ({
+  env: { OPENAI_API_KEY: "test-key", OPENAI_PARSER_MODEL: "gpt-6-luna" },
+}));
 
 import { OpenAiQueryAgent } from "./OpenAiQueryAgent";
 

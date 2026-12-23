@@ -176,8 +176,8 @@ describe("ProcessIncomingMessage (budget flow)", () => {
     const assistantAnswer = {
       text: "You spent ₹1,200 on Food.",
       toolCalls: [],
-      model: "claude-sonnet-5",
-      provider: "anthropic",
+      model: "gpt-6-luna",
+      provider: "openai",
       latencyMs: 10,
       inputTokens: 1,
       outputTokens: 1,
@@ -228,8 +228,8 @@ describe("ProcessIncomingMessage (budget flow)", () => {
       expect(
         conversationRepository.appendExchange.mock.calls[0]![3],
       ).toMatchObject({
-        provider: "anthropic",
-        model: "claude-sonnet-5",
+        provider: "openai",
+        model: "gpt-6-luna",
       });
     });
 

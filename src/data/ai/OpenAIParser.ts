@@ -52,7 +52,6 @@ export class OpenAIParser implements IAiParser {
           schema: openaiBudgetSchema,
         },
       },
-      temperature: 0.1,
     });
 
     // The only record of what a parse costs. Tokens come straight off the

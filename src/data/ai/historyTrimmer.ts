@@ -1,6 +1,7 @@
-import Anthropic from "@anthropic-ai/sdk";
-
-type Message = Anthropic.MessageParam;
+type Message = {
+  role: "user" | "assistant";
+  content: string | Array<{ type: string; [key: string]: unknown }>;
+};
 
 // Rough token estimate: ~4 chars/token, then a safety factor because JSON tool
 // payloads tokenize worse than prose. Deliberately pessimistic — overshooting

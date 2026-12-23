@@ -13,7 +13,7 @@ const MAX_ROUNDS = 5;
 // user's real data and composes a grounded answer. It can only read.
 //
 // The tool catalog, the per-request category enum and the soft-error contract
-// all live in assistantTools.ts, shared with the Claude assistant so the two
+// all live in assistantTools.ts, shared with the assistant so the two
 // paths cannot drift. This one is the fallback when the assistant lane is off.
 export class OpenAiQueryAgent implements IFinancialQueryAgent {
   private client: OpenAI;
@@ -46,10 +46,12 @@ export class OpenAiQueryAgent implements IFinancialQueryAgent {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const completion = await this.client.chat.completions.create({
         model: this.model,
+        ...(this.model.startsWith("gpt-6-luna")
+          ? { reasoning_effort: "none" as const }
+          : {}),
         messages,
         tools: toolSchemas,
         tool_choice: "auto",
-        temperature: 0.2,
       });
 
       const msg = completion.choices[0]?.message;
