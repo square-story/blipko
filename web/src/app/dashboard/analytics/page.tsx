@@ -28,7 +28,7 @@ export default async function Page({ searchParams }: PageProps) {
   // server component that fetches its own data inside its own Suspense
   // boundary, so the shell paints immediately and the slowest query gates only
   // its own panel.
-  const { range } = await loadAnalyticsParams(searchParams);
+  const { range, categoryCycle } = await loadAnalyticsParams(searchParams);
   const cycles = normalizeRange(range);
 
   return (
@@ -52,7 +52,7 @@ export default async function Page({ searchParams }: PageProps) {
               ),
               categories: (
                 <Suspense fallback={<CategoriesFallback />}>
-                  <CategoriesTab />
+                  <CategoriesTab cycleKey={categoryCycle ?? undefined} />
                 </Suspense>
               ),
               commitments: (

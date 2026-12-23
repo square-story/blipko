@@ -18,7 +18,7 @@ function decodeLikeBuildWhere(href: string) {
 
 describe("expensesHref", () => {
   it("points at the transactions table with no filters", () => {
-    expect(expensesHref()).toBe("/dashboard/expenses");
+    expect(expensesHref()).toBe("/dashboard/transactions?type=expense");
   });
 
   it("dot-joins multi-values, because buildWhere splits on '.'", () => {
@@ -74,7 +74,7 @@ describe("expensesHref", () => {
 
   it("omits absent filters rather than emitting empty params", () => {
     const href = expensesHref({ buckets: [], categoryIds: [], search: "" });
-    expect(href).toBe("/dashboard/expenses");
+    expect(href).toBe("/dashboard/transactions?type=expense");
   });
 });
 

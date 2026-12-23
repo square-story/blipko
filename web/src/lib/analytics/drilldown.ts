@@ -34,7 +34,7 @@ function ms(v: Date | number): number {
 }
 
 export function expensesHref(filters: DrilldownFilters = {}): string {
-  const qs = new URLSearchParams();
+  const qs = new URLSearchParams({ type: "expense" });
 
   if (filters.from !== undefined) qs.set("from", String(ms(filters.from)));
   if (filters.to !== undefined) {
@@ -48,8 +48,7 @@ export function expensesHref(filters: DrilldownFilters = {}): string {
   }
   if (filters.search) qs.set("search", filters.search);
 
-  const s = qs.toString();
-  return s ? `/dashboard/expenses?${s}` : "/dashboard/expenses";
+  return `/dashboard/transactions?${qs}`;
 }
 
 // Sentinel for expenses whose category was deleted (deleteCategory nulls

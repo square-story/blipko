@@ -6,6 +6,7 @@
 import {
   createLoader,
   parseAsInteger,
+  parseAsString,
   parseAsStringLiteral,
 } from "nuqs/server";
 
@@ -19,10 +20,8 @@ export const ANALYTICS_TABS = [
 
 export type AnalyticsTab = (typeof ANALYTICS_TABS)[number];
 
-// Which tabs the cycle range actually reaches. Categories reads only the
-// current and previous cycle, Commitments only the current one — offering the
-// control there costs a server round trip and a loading flash to redraw
-// identical charts, which reads as a broken control rather than a no-op.
+// Which tabs show a multi-cycle range. Categories has a separate single-cycle
+// selector; Commitments shows the current cycle.
 export const RANGE_AWARE_TABS: readonly AnalyticsTab[] = [
   "overview",
   "cashflow",
@@ -35,6 +34,7 @@ export const DEFAULT_RANGE = 6;
 export const analyticsParams = {
   tab: parseAsStringLiteral(ANALYTICS_TABS).withDefault("overview"),
   range: parseAsInteger.withDefault(DEFAULT_RANGE),
+  categoryCycle: parseAsString,
 };
 
 export const loadAnalyticsParams = createLoader(analyticsParams);

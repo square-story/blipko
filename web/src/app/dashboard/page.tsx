@@ -1,3 +1,4 @@
+import { telegramBotUrl } from "@/lib/telegram-link";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
@@ -111,7 +112,7 @@ async function OverviewSection({
 
             {/* Headline stats */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                <Link href={`/dashboard/income?${cycleQs}`} className={`${CARD_LINK} rounded-lg`}>
+                <Link href={`/dashboard/transactions?type=income&${cycleQs}`} className={`${CARD_LINK} rounded-lg`}>
                     <Stat>
                         <StatLabel>Income This Cycle</StatLabel>
                         <StatValue>
@@ -134,7 +135,7 @@ async function OverviewSection({
                 </Link>
 
                 <Link
-                    href={`/dashboard/expenses?${cycleQs}`}
+                    href={`/dashboard/transactions?type=expense&${cycleQs}`}
                     className={`${CARD_LINK} rounded-lg`}
                     style={{ animationDelay: "40ms" }}
                 >
@@ -240,13 +241,17 @@ async function OverviewSection({
                 <Card className="reveal-rise">
                     <CardHeader>
                         <CardTitle>Recent Expenses</CardTitle>
-                        <CardDescription>Latest spends this month</CardDescription>
+                        <CardDescription>Latest spends this cycle</CardDescription>
                     </CardHeader>
                     <CardContent>
                         {recentExpenses.length === 0 ? (
-                            <p className="py-8 text-center text-sm text-muted-foreground">
-                                No expenses logged yet this month.
-                            </p>
+                            <div className="space-y-3 py-8 text-center">
+                                <p className="text-sm text-muted-foreground">No expenses logged yet this cycle.</p>
+                                <div className="flex flex-wrap justify-center gap-2">
+                                    <Button asChild size="sm"><Link href="/dashboard/transactions?add=expense">Add Expense</Link></Button>
+                                    <Button asChild size="sm" variant="outline"><Link href={telegramBotUrl}>Open Telegram</Link></Button>
+                                </div>
+                            </div>
                         ) : (
                             <div className="space-y-3">
                                 {recentExpenses.map((e) => (
@@ -288,7 +293,7 @@ async function OverviewSection({
                             size="sm"
                             className="mt-4 h-auto px-0 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
                         >
-                            <Link href={`/dashboard/expenses?${cycleQs}`}>
+                            <Link href={`/dashboard/transactions?${cycleQs}`}>
                                 View all transactions
                                 <ArrowRight className="h-3 w-3" />
                             </Link>

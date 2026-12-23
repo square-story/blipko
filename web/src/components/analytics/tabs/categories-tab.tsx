@@ -4,29 +4,36 @@ import { getCategoryAnalytics } from "@/lib/actions/analytics";
 import { ChartCard } from "@/components/analytics/chart-card";
 import { CategoryDonutChart } from "@/components/analytics/charts/category-donut-chart";
 import { CategoryMoversChart } from "@/components/analytics/charts/category-movers-chart";
+import { CategoryCycleControl } from "@/components/analytics/category-cycle-control";
 import { expensesHref } from "@/lib/analytics/drilldown";
 
-export async function CategoriesTab() {
-  const { meta, breakdown, movers, hasPreviousCycle, insights } =
-    await getCategoryAnalytics();
+export async function CategoriesTab({ cycleKey }: { cycleKey?: string }) {
+  const {
+    meta,
+    selectedCycle: cycle,
+    breakdown,
+    movers,
+    hasPreviousCycle,
+    insights,
+  } = await getCategoryAnalytics(cycleKey);
 
-  const cycle = meta.cycles[meta.cycles.length - 1];
   const hasUncategorized = breakdown.some((b) => b.href === null);
 
   return (
     <>
+      <CategoryCycleControl cycles={meta.cycles} selectedKey={cycle.key} />
       <ChartCard
         title="Where the money went"
-        description="This cycle, by category"
+        description={`${cycle.label}, by category`}
         insight={insights.breakdown}
         isEmpty={breakdown.length === 0}
-        emptyLabel="No spend recorded this cycle yet."
+        emptyLabel="No spend recorded in this cycle."
         aspect="1 / 1"
         drill={
           cycle
             ? {
                 href: expensesHref({ from: cycle.start, to: cycle.end }),
-                label: "See this cycle's transactions",
+                label: "See selected cycle's transactions",
               }
             : undefined
         }
@@ -46,7 +53,7 @@ export async function CategoriesTab() {
         aspect="3 / 2"
         emptyLabel={
           hasPreviousCycle
-            ? "Nothing moved much between the last two cycles."
+            ? "Nothing moved much compared with the preceding cycle."
             : "Needs a full previous cycle to compare against — check back next cycle."
         }
       >

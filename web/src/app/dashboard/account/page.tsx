@@ -3,26 +3,27 @@ import { ContentLayout } from "@/components/admin-panel/content-layout";
 import { TelegramCard } from "@/components/telegram-card";
 import { getBudgetSettings } from "@/lib/actions/budget";
 import { AccountSettings, AppearanceCard } from "./account-settings";
-import { DataCard } from "./data-card";
+import { SettingsNav } from "./settings-nav";
+import { DeleteAccountDialog } from "./delete-account-dialog";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 
 export default async function Page() {
     const [settings, session] = await Promise.all([getBudgetSettings(), auth()]);
 
     return (
-        <ContentLayout title="Account">
+        <ContentLayout title="Settings">
             <div className="mx-auto max-w-3xl space-y-6">
-                <div className="space-y-1">
-                    <h2 className="text-lg font-semibold tracking-tight">
-                        Settings
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                        Manage your budget, appearance, and Telegram connection.
-                    </p>
-                </div>
+                <SettingsNav current="General" />
                 <AccountSettings initial={settings} />
                 <AppearanceCard />
                 <TelegramCard />
-                <DataCard email={session?.user?.email ?? null} />
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Account deletion</CardTitle>
+                        <CardDescription>Permanently erase your account and its records.</CardDescription>
+                    </CardHeader>
+                    <CardContent><DeleteAccountDialog email={session?.user?.email ?? null} /></CardContent>
+                </Card>
             </div>
         </ContentLayout>
     );

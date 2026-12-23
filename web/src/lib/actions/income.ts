@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import {
   incomeEditSchema,
+  incomeCreateSchema,
   type IncomeEditInput,
 } from "@/lib/validations/income";
 import { DEFAULT_TZ, zonedBudgetPeriod } from "@/lib/time";
@@ -225,45 +226,9 @@ export async function updateIncome(id: string, input: IncomeEditInput) {
 // on it has to be refreshed — not just the income table.
 function revalidateIncome(): void {
   revalidatePath("/dashboard");
-  revalidatePath("/dashboard/income");
+  revalidatePath("/dashboard/transactions");
   revalidatePath("/dashboard/analytics");
   revalidatePath("/dashboard/categories/income");
-}
-
-function csvCell(value: string): string {
-  if (/[",\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-export async function exportIncomeCsv(
-  filters: IncomeFilters,
-): Promise<{ success: boolean; csv?: string; message?: string }> {
-  const session = await auth();
-  if (!session?.user?.id) return { success: false, message: "Unauthorized" };
-
-  const where = buildWhere(session.user.id, filters);
-  const incomes = await prisma.income.findMany({
-    where,
-    orderBy: { date: "desc" },
-    include: { category: { select: { name: true } } },
-  });
-
-  const header = ["Date", "Amount", "Category", "Source", "Note"];
-  const rows = incomes.map((i) =>
-    [
-      i.date.toISOString().split("T")[0],
-      String(Number(i.amount)),
-      i.category?.name ?? "",
-      i.source ?? "",
-      i.note ?? "",
-    ]
-      .map(csvCell)
-      .join(","),
-  );
-
-  return { success: true, csv: [header.join(","), ...rows].join("\n") };
 }
 
 // System rows (userId = null) plus, for forward-compatibility, anything the user
@@ -334,4 +299,39 @@ export async function getIncomeCategoryTotals(): Promise<IncomeCategoryTotals> {
     currency: user?.currency ?? "INR",
     locale: user?.locale ?? "en-IN",
   };
+}
+
+export async function createIncome(input: IncomeEditInput) {
+  const session = await auth();
+  if (!session?.user?.id) return { success: false, message: "Unauthorized" };
+  const parsed = incomeCreateSchema.safeParse(input);
+  if (!parsed.success)
+    return {
+      success: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid input",
+    };
+  const { amount, date, categoryId, source, note } = parsed.data;
+  if (categoryId) {
+    const category = await prisma.incomeCategory.findFirst({
+      where: {
+        id: categoryId,
+        OR: [{ userId: null }, { userId: session.user.id }],
+      },
+    });
+    if (!category) return { success: false, message: "Category not found" };
+  }
+  const income = await prisma.income.create({
+    data: {
+      userId: session.user.id,
+      amount,
+      date,
+      categoryId: categoryId || null,
+      source: source || null,
+      note: note || null,
+      rawText: note || source || "Manual dashboard entry",
+      confidence: 1,
+    },
+  });
+  revalidateIncome();
+  return { success: true, id: income.id };
 }

@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
-import { getMenuList } from "@/lib/menu-list";
+import { getMenuList, isMenuActive } from "@/lib/menu-list";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CollapseMenuButton } from "@/components/admin-panel/collapse-menu-button";
@@ -101,7 +101,7 @@ export function Menu({ isOpen }: MenuProps) {
                             <Button
                               variant={
                                 (active === undefined &&
-                                  pathname.startsWith(href)) ||
+                                  isMenuActive(pathname, href)) ||
                                   active
                                   ? "secondary"
                                   : "ghost"
@@ -109,7 +109,7 @@ export function Menu({ isOpen }: MenuProps) {
                               className="w-full justify-start h-10 mb-1 group"
                               asChild
                             >
-                              <Link href={href} className="relative">
+                              <Link href={href} className="relative" aria-current={(active ?? isMenuActive(pathname, href)) ? "page" : undefined}>
                                 <span
                                   className={cn(isOpen === false ? "" : "mr-4")}
                                 >
@@ -159,7 +159,7 @@ export function Menu({ isOpen }: MenuProps) {
                         label={label}
                         active={
                           active === undefined
-                            ? pathname.startsWith(href)
+                            ? isMenuActive(pathname, href)
                             : active
                         }
                         submenus={submenus}

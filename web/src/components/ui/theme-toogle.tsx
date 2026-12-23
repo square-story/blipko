@@ -22,12 +22,12 @@ const ThemeToogle = () => {
           className="bg-black mr-3 rounded-full p-2 text-white dark:bg-background dark:text-white"
         >
           <DIcons.Sun className="h-5 w-5" strokeWidth={1} />
-          <span className="sr-only">T</span>
+          <span className="sr-only">Use light theme</span>
         </button>
 
         <button type="button" onClick={handleScrollTop}>
           <DIcons.ArrowUp className="h-3 w-3" />
-          <span className="sr-only">Top</span>
+          <span className="sr-only">Back to top</span>
         </button>
 
         <button
@@ -35,7 +35,7 @@ const ThemeToogle = () => {
           className="dark:bg-black ml-3 rounded-full p-2 text-black dark:text-white"
         >
           <DIcons.Moon className="h-5 w-5" strokeWidth={1} />
-          <span className="sr-only">T</span>
+          <span className="sr-only">Use dark theme</span>
         </button>
       </div>
     </div>

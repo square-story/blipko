@@ -37,6 +37,8 @@ import {
   type Insight,
 } from "@/lib/insights";
 import { UNCATEGORIZED_ID, expensesHref } from "@/lib/analytics/drilldown";
+import { selectCategoryCycle } from "@/lib/analytics/cycle-selection";
+import { recurringOnDate } from "@/lib/recurring-schedule";
 import { getRecurringRules } from "@/lib/actions/recurring";
 
 // ---------------------------------------------------------------------------
@@ -715,6 +717,7 @@ export type CategoryMoverRow = {
 
 export interface CategoryAnalytics {
   meta: AnalyticsMeta;
+  selectedCycle: CycleMeta;
   breakdown: CategorySliceRow[];
   movers: CategoryMoverRow[];
   hasPreviousCycle: boolean;
@@ -724,16 +727,17 @@ export interface CategoryAnalytics {
   };
 }
 
-// Takes no range: every figure here is "this cycle" or "versus last cycle", so
-// two windows is all there is to ask for. It used to accept the page's range
-// and build up to twelve windows through zonedCycleWindows before discarding
-// all but the last two — the cycle control is hidden on this tab for the same
-// reason (see RANGE_AWARE_TABS).
-export async function getCategoryAnalytics(): Promise<CategoryAnalytics> {
+// Keep one extra window so the oldest selectable cycle can still compare
+// against its predecessor. The selection is always resolved against this user.
+export async function getCategoryAnalytics(
+  cycleKey?: string,
+): Promise<CategoryAnalytics> {
   const ctx = await loadContext();
-  const windows = windowsFor(ctx, 2);
-  const current = windows[windows.length - 1]!;
-  const previous = windows.length > 1 ? windows[windows.length - 2] : null;
+  const windows = windowsFor(ctx, MAX_CYCLES + 1);
+  const selectable = windows.slice(-MAX_CYCLES);
+  const current = selectCategoryCycle(selectable, cycleKey);
+  const currentIndex = windows.findIndex((w) => w.key === current.key);
+  const previous = currentIndex > 0 ? windows[currentIndex - 1]! : null;
 
   const scan = previous ? previous : current;
   const expenses = await prisma.expense.findMany({
@@ -834,7 +838,11 @@ export async function getCategoryAnalytics(): Promise<CategoryAnalytics> {
             href:
               id === UNCATEGORIZED_ID
                 ? null
-                : expensesHref({ categoryIds: [id] }),
+                : expensesHref({
+                    categoryIds: [id],
+                    from: previous?.start ?? current.start,
+                    to: current.end,
+                  }),
           };
         })
         .filter((m) => Math.abs(m.delta) > 0)
@@ -842,9 +850,11 @@ export async function getCategoryAnalytics(): Promise<CategoryAnalytics> {
         .slice(0, 8);
 
   const biggest = movers[0] ?? null;
+  const meta = toMeta(ctx, selectable, MAX_CYCLES);
 
   return {
-    meta: toMeta(ctx, windows, 2),
+    meta,
+    selectedCycle: meta.cycles.find((cycle) => cycle.key === current.key)!,
     breakdown,
     movers,
     hasPreviousCycle,
@@ -852,7 +862,7 @@ export async function getCategoryAnalytics(): Promise<CategoryAnalytics> {
       breakdown:
         breakdown.length > 0
           ? {
-              text: `${breakdown[0]!.name} is your largest category this cycle at ${Math.round(breakdown[0]!.pct)}% of spending.`,
+              text: `${breakdown[0]!.name} is your largest category in this cycle at ${Math.round(breakdown[0]!.pct)}% of spending.`,
               tone: "neutral",
             }
           : null,
@@ -952,21 +962,33 @@ export async function getCommitmentAnalytics(): Promise<CommitmentAnalytics> {
     }),
   ]);
 
+  // Expand each rule into the actual occurrences inside this payday cycle.
+  const cycleDaysFor = (rule: (typeof rules)[number]): number[] => {
+    const days: number[] = [];
+    for (let d = 0; d < current.days; d++) {
+      const instant = new Date(current.start.getTime() + d * 86_400_000);
+      if (recurringOnDate(rule, zonedParts(instant, ctx.timezone)))
+        days.push(d + 1);
+    }
+    return days;
+  };
+  const occurrences = rules.flatMap((rule) =>
+    cycleDaysFor(rule).map((cycleDay) => ({ rule, cycleDay })),
+  );
   const sumOf = (kind: RecurringKind) =>
-    rules.filter((r) => r.kind === kind).reduce((s, r) => s + r.amount, 0);
-
+    occurrences
+      .filter(({ rule }) => rule.kind === kind)
+      .reduce((sum, { rule }) => sum + rule.amount, 0);
   const recurringExpense = sumOf("EXPENSE");
   const recurringIncome = sumOf("INCOME");
   const recurringBox = sumOf("BOX");
   const committed = recurringExpense + recurringBox;
-
   const loggedIncome = Number(incomeAgg._sum.amount ?? 0);
   const incomeBasis = effectiveMonthlyIncome(
     ctx.expectedIncome,
     loggedIncome,
     Number(carryAgg._sum.amount ?? 0),
   );
-
   const totals: CommitmentTotals = {
     recurringExpense,
     recurringIncome,
@@ -975,23 +997,6 @@ export async function getCommitmentAnalytics(): Promise<CommitmentAnalytics> {
     incomeBasis,
     discretionary: Math.max(0, incomeBasis - committed),
     committedPct: incomeBasis > 0 ? (committed / incomeBasis) * 100 : null,
-  };
-
-  // Recurring rules fire on a calendar-month schedule, independent of the
-  // payday cycle. A rule on the 5th under a payday of 25 lands on cycle day 12,
-  // not day 5 — mapping that is the whole point of this chart.
-  const cycleDayFor = (dayOfMonth: number): number => {
-    for (let d = 0; d < current.days; d++) {
-      const instant = new Date(current.start.getTime() + d * 86_400_000);
-      const parts = zonedParts(instant, ctx.timezone);
-      // Same clamp the poster applies, so a rule on the 31st lands on the last
-      // day of a short month rather than never firing.
-      const daysInMonth = new Date(
-        Date.UTC(parts.year, parts.month, 0),
-      ).getUTCDate();
-      if (parts.day === Math.min(dayOfMonth, daysInMonth)) return d + 1;
-    }
-    return 1;
   };
 
   const { day: todayInCycle } = zonedPeriodDayInfo(ctx.payday, ctx.timezone);
@@ -1012,27 +1017,28 @@ export async function getCommitmentAnalytics(): Promise<CommitmentAnalytics> {
     });
   }
 
-  const ruleRows: CommitmentRuleRow[] = rules.map((r) => {
-    const cycleDay = cycleDayFor(r.dayOfMonth);
-    const slot = calendar[cycleDay - 1];
-    if (slot) {
-      if (r.kind === "EXPENSE") slot.expense += r.amount;
-      else if (r.kind === "INCOME") slot.income += r.amount;
-      else slot.box += r.amount;
-    }
-    return {
-      id: r.id,
-      kind: r.kind,
-      label: r.note ?? r.categoryName ?? r.boxName ?? "Recurring",
-      amount: r.amount,
-      dayOfMonth: r.dayOfMonth,
-      cycleDay,
-      bucket: r.bucket,
-      INCOME: r.kind === "INCOME" ? r.amount : 0,
-      EXPENSE: r.kind === "EXPENSE" ? r.amount : 0,
-      BOX: r.kind === "BOX" ? r.amount : 0,
-    };
-  });
+  const ruleRows: CommitmentRuleRow[] = occurrences.map(
+    ({ rule: r, cycleDay }) => {
+      const slot = calendar[cycleDay - 1];
+      if (slot) {
+        if (r.kind === "EXPENSE") slot.expense += r.amount;
+        else if (r.kind === "INCOME") slot.income += r.amount;
+        else slot.box += r.amount;
+      }
+      return {
+        id: `${r.id}:${cycleDay}`,
+        kind: r.kind,
+        label: r.note ?? r.categoryName ?? r.boxName ?? "Recurring",
+        amount: r.amount,
+        dayOfMonth: r.dayOfMonth,
+        cycleDay,
+        bucket: r.bucket,
+        INCOME: r.kind === "INCOME" ? r.amount : 0,
+        EXPENSE: r.kind === "EXPENSE" ? r.amount : 0,
+        BOX: r.kind === "BOX" ? r.amount : 0,
+      };
+    },
+  );
 
   ruleRows.sort((a, b) => b.amount - a.amount);
 

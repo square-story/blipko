@@ -32,7 +32,7 @@ export default defineConfig({
   projects: [
     {
       name: "api",
-      testMatch: "**/*.spec.ts",
+      testMatch: "api.spec.ts",
     },
   ],
 

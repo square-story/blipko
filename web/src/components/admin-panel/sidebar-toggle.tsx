@@ -12,6 +12,8 @@ export function SidebarToggle({ isOpen, setIsOpen }: SidebarToggleProps) {
   return (
     <div className="invisible lg:visible absolute top-[12px] -right-[16px] z-20">
       <Button
+        aria-label={isOpen === false ? "Expand sidebar" : "Collapse sidebar"}
+        aria-expanded={isOpen !== false}
         onClick={() => setIsOpen?.()}
         className="rounded-md w-8 h-8"
         variant="outline"

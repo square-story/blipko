@@ -11,7 +11,6 @@ import {
 import { useQueryState, parseAsInteger, parseAsString } from "nuqs";
 import {
   type IncomeData,
-  type IncomeFilters,
   type IncomeCategoryOption,
 } from "@/lib/actions/income";
 import { DataTable } from "@/components/data-table/data-table";
@@ -134,12 +133,6 @@ export function IncomeTable({
     setSearch(newVal);
   };
 
-  const currentFilters: IncomeFilters = {
-    search: search || undefined,
-    from: from || undefined,
-    to: to || undefined,
-    categoryId: categoryId || undefined,
-  };
 
   const table = useReactTable({
     data,
@@ -183,7 +176,7 @@ export function IncomeTable({
     >
       <IncomeTableToolbar
         table={table}
-        filters={currentFilters}
+
         categoryOptions={categoryOptions}
       />
     </DataTable>

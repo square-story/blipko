@@ -110,6 +110,7 @@ export interface RecurringRuleSummary {
   kind: string;
   amount: string;
   dayOfMonth: number;
+  schedule?: string;
   bucket: string | null;
   category: string | null;
   note: string | null;

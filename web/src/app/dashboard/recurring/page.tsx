@@ -26,6 +26,7 @@ import {
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RecurringFormModal } from "./_components/recurring-form-modal";
 import { toast } from "@/lib/toast";
+import { recurringScheduleLabel } from "@/lib/recurring-schedule";
 import { BUCKET_META } from "@/lib/budget";
 
 export default function RecurringPage() {
@@ -84,7 +85,7 @@ export default function RecurringPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Recurring Items</h2>
           <p className="text-muted-foreground text-sm mt-1">
-            Manage your monthly fixed incomes and subscriptions.
+            Manage repeating incomes, bills, and savings contributions.
           </p>
         </div>
         {!loading && (
@@ -104,7 +105,7 @@ export default function RecurringPage() {
             <CardTitle className="text-lg flex items-center gap-2">
               <span>💰</span> Incomes
             </CardTitle>
-            <CardDescription>Auto-logged each month</CardDescription>
+            <CardDescription>Auto-logged on schedule</CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -119,40 +120,54 @@ export default function RecurringPage() {
             ) : (
               <ul className="divide-y border rounded-lg">
                 {incomeRules.map((r) => (
-                  <li key={r.id} className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors">
+                  <li
+                    key={r.id}
+                    className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
+                  >
                     <div className="flex items-center gap-3">
                       <div className="flex flex-col">
                         <span className="font-medium">
                           {r.note || "Income"}
                         </span>
                         <span className="text-sm text-muted-foreground">
-                          Day {r.dayOfMonth}
+                          {recurringScheduleLabel(r)}
                         </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-4">
-                      <span className="font-medium text-emerald-600 dark:text-emerald-500" data-money>
+                      <span
+                        className="font-medium text-emerald-600 dark:text-emerald-500"
+                        data-money
+                      >
                         +₹{r.amount.toLocaleString("en-IN")}
                       </span>
                       <div className="flex items-center gap-1">
                         <RecurringFormModal
                           rule={r}
                           categories={categories}
-            incomeCategories={incomeCategories}
+                          incomeCategories={incomeCategories}
                           boxes={boxes}
                           onSaved={load}
                           trigger={
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                            >
                               <Edit className="h-3.5 w-3.5 text-muted-foreground" />
                             </Button>
                           }
                         />
                         <ConfirmDialog
                           title="Delete this recurring income?"
-                          description="It will stop auto-posting each month. Past logs remain. This can't be undone."
+                          description="It will stop auto-posting on its schedule. Past logs remain. This can't be undone."
                           onConfirm={() => remove(r.id)}
                           trigger={
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                            >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           }
@@ -172,7 +187,7 @@ export default function RecurringPage() {
             <CardTitle className="text-lg flex items-center gap-2">
               <span>💳</span> Expenses
             </CardTitle>
-            <CardDescription>Auto-logged each month</CardDescription>
+            <CardDescription>Auto-logged on schedule</CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -187,7 +202,10 @@ export default function RecurringPage() {
             ) : (
               <ul className="divide-y border rounded-lg">
                 {expenseRules.map((r) => (
-                  <li key={r.id} className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors">
+                  <li
+                    key={r.id}
+                    className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
+                  >
                     <div className="flex items-center gap-3">
                       <div className="flex flex-col">
                         <div className="flex items-center gap-2">
@@ -195,13 +213,18 @@ export default function RecurringPage() {
                             {r.categoryName || r.note || "Expense"}
                           </span>
                           {r.bucket && BUCKET_META[r.bucket] && (
-                            <Badge variant="outline" className="text-[10px] h-4 px-1.5 font-normal">
-                              {BUCKET_META[r.bucket].emoji} {BUCKET_META[r.bucket].label}
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] h-4 px-1.5 font-normal"
+                            >
+                              {BUCKET_META[r.bucket].emoji}{" "}
+                              {BUCKET_META[r.bucket].label}
                             </Badge>
                           )}
                         </div>
                         <span className="text-sm text-muted-foreground">
-                          Day {r.dayOfMonth} {r.note && r.categoryName ? `· ${r.note}` : ""}
+                          {recurringScheduleLabel(r)}{" "}
+                          {r.note && r.categoryName ? `· ${r.note}` : ""}
                         </span>
                       </div>
                     </div>
@@ -213,21 +236,29 @@ export default function RecurringPage() {
                         <RecurringFormModal
                           rule={r}
                           categories={categories}
-            incomeCategories={incomeCategories}
+                          incomeCategories={incomeCategories}
                           boxes={boxes}
                           onSaved={load}
                           trigger={
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                            >
                               <Edit className="h-3.5 w-3.5 text-muted-foreground" />
                             </Button>
                           }
                         />
                         <ConfirmDialog
                           title="Delete this recurring expense?"
-                          description="It will stop auto-posting each month. Past logs remain. This can't be undone."
+                          description="It will stop auto-posting on its schedule. Past logs remain. This can't be undone."
                           onConfirm={() => remove(r.id)}
                           trigger={
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                            >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           }
@@ -247,7 +278,7 @@ export default function RecurringPage() {
             <CardTitle className="text-lg flex items-center gap-2">
               <span>📦</span> Boxes
             </CardTitle>
-            <CardDescription>Auto-contributed each month</CardDescription>
+            <CardDescription>Auto-contributed on schedule</CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -262,40 +293,55 @@ export default function RecurringPage() {
             ) : (
               <ul className="divide-y border rounded-lg">
                 {boxRules.map((r) => (
-                  <li key={r.id} className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors">
+                  <li
+                    key={r.id}
+                    className="flex items-center justify-between p-3 hover:bg-muted/30 transition-colors"
+                  >
                     <div className="flex items-center gap-3">
                       <div className="flex flex-col">
                         <span className="font-medium">
                           📦 {r.boxName || "Box"}
                         </span>
                         <span className="text-sm text-muted-foreground">
-                          Day {r.dayOfMonth} {r.note ? `· ${r.note}` : ""}
+                          {recurringScheduleLabel(r)}{" "}
+                          {r.note ? `· ${r.note}` : ""}
                         </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
-                      <span className="font-medium text-emerald-600 dark:text-emerald-500" data-money>
+                      <span
+                        className="font-medium text-emerald-600 dark:text-emerald-500"
+                        data-money
+                      >
                         +₹{r.amount.toLocaleString("en-IN")}
                       </span>
                       <div className="flex items-center gap-1">
                         <RecurringFormModal
                           rule={r}
                           categories={categories}
-            incomeCategories={incomeCategories}
+                          incomeCategories={incomeCategories}
                           boxes={boxes}
                           onSaved={load}
                           trigger={
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                            >
                               <Edit className="h-3.5 w-3.5 text-muted-foreground" />
                             </Button>
                           }
                         />
                         <ConfirmDialog
                           title="Delete this recurring contribution?"
-                          description="It will stop auto-posting each month. Past entries remain. This can't be undone."
+                          description="It will stop auto-posting on its schedule. Past entries remain. This can't be undone."
                           onConfirm={() => remove(r.id)}
                           trigger={
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                            >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           }

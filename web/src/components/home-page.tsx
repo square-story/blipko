@@ -1,6 +1,7 @@
 import { auth } from "@/auth"
 import { getLatestChangelogEntry } from "@/lib/changelog"
 import { prisma } from "@/lib/prisma"
+import { telegramBotUrl } from "@/lib/telegram-link";
 import { HomeContent } from "./home-content"
 
 export default async function HomePageClient() {
@@ -16,6 +17,7 @@ export default async function HomePageClient() {
     // can't cross into a client component.
     return (
         <HomeContent
+            telegramBotUrl={telegramBotUrl}
             session={session}
             userCount={userCount}
             latestChangelog={

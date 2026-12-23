@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "prepare": "husky install",
     "backup": "ts-node-dev scripts/backup-db.ts",
-    "webhook:set": "curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook -d url=$WEBHOOK_URL/api/webhooks/telegram -d secret_token=$TELEGRAM_WEBHOOK_SECRET | jq"
+    "webhook:set": "curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook -d url=$WEBHOOK_URL/api/webhooks/telegram -d secret_token=$TELEGRAM_WEBHOOK_SECRET | jq",
+    "test:e2e:web": "playwright test --config playwright.web.config.ts"
   },
   "lint-staged": {
     "*.ts": [

@@ -1,20 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
-import { CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Calendar } from "@/components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
+import { DatePicker, fromDatePickerValue, toDatePickerValue } from "@/components/date-picker";
 import {
   Form,
   FormControl,
@@ -33,6 +25,7 @@ import {
 } from "@/components/ui/responsive-modal";
 import {
   updateIncome,
+  createIncome,
   type IncomeData,
   type IncomeCategoryOption,
 } from "@/lib/actions/income";
@@ -47,12 +40,13 @@ import {
 } from "@/components/ui/select";
 import {
   incomeEditSchema,
+  incomeCreateSchema,
   type IncomeEditInput,
 } from "@/lib/validations/income";
 import { toast } from "@/lib/toast";
 
 interface EditIncomeModalProps {
-  income: IncomeData;
+  income?: IncomeData;
   categories: IncomeCategoryOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -66,40 +60,38 @@ export function EditIncomeModal({
 }: EditIncomeModalProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [dateOpen, setDateOpen] = useState(false);
-
   const form = useForm<IncomeEditInput>({
-    resolver: zodResolver(incomeEditSchema),
+    resolver: zodResolver(income ? incomeEditSchema : incomeCreateSchema),
     defaultValues: {
-      amount: income.amount,
-      date: income.date,
+      amount: income?.amount ?? 0,
+      date: income?.date ?? new Date(),
       // ?? undefined, not ?? "" — Radix Select cannot hold an empty value.
-      categoryId: income.categoryId ?? undefined,
-      source: income.source ?? "",
-      note: income.note ?? "",
+      categoryId: income?.categoryId ?? undefined,
+      source: income?.source ?? "",
+      note: income?.note ?? "",
     },
   });
 
   useEffect(() => {
     if (open) {
       form.reset({
-        amount: income.amount,
-        date: income.date,
-        categoryId: income.categoryId ?? undefined,
-        source: income.source ?? "",
-        note: income.note ?? "",
+        amount: income?.amount ?? 0,
+        date: income?.date ?? new Date(),
+        categoryId: income?.categoryId ?? undefined,
+        source: income?.source ?? "",
+        note: income?.note ?? "",
       });
     }
   }, [open, income, form]);
 
   const onSubmit = (data: IncomeEditInput) => {
     startTransition(async () => {
-      const res = await updateIncome(income.id, data);
+      const res = income ? await updateIncome(income.id, data) : await createIncome(data);
       if (!res.success) {
         toast.error(res.message ?? "Failed to update income");
         return;
       }
-      toast.success("Income updated");
+      toast.success(income ? "Income updated" : "Income added");
       onOpenChange(false);
       router.refresh();
     });
@@ -109,9 +101,9 @@ export function EditIncomeModal({
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent>
         <ResponsiveModalHeader>
-          <ResponsiveModalTitle>Edit Income</ResponsiveModalTitle>
+          <ResponsiveModalTitle>{income ? "Edit Income" : "Add Income"}</ResponsiveModalTitle>
           <ResponsiveModalDescription>
-            Update the amount, date, category, source, or note for this income.
+            {income ? "Update the amount, date, category, source, or note for this income." : "Record money received. Choose a category to distinguish earnings from money coming back."}
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
         <Form {...form}>
@@ -142,35 +134,13 @@ export function EditIncomeModal({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Date</FormLabel>
-                    <Popover open={dateOpen} onOpenChange={setDateOpen}>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              "w-full justify-start text-left font-normal",
-                              !field.value && "text-muted-foreground",
-                            )}
-                          >
-                            <CalendarIcon className="mr-2 h-4 w-4" />
-                            {field.value
-                              ? format(field.value, "PPP")
-                              : "Pick a date"}
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar
-                          mode="single"
-                          captionLayout="dropdown"
-                          selected={field.value}
-                          onSelect={(d) => {
-                            if (d) field.onChange(d);
-                            setDateOpen(false);
-                          }}
-                        />
-                      </PopoverContent>
-                    </Popover>
+                    <FormControl>
+                      <DatePicker
+                        label="Date"
+                        value={toDatePickerValue(field.value)}
+                        onChange={(value) => field.onChange(fromDatePickerValue(value))}
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -251,7 +221,7 @@ export function EditIncomeModal({
 
             <ResponsiveModalFooter>
               <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
-                Save Changes
+                {isPending ? "Saving…" : income ? "Save Changes" : "Add Income"}
               </Button>
             </ResponsiveModalFooter>
           </form>

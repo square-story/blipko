@@ -14,6 +14,10 @@ export type RecurringRuleView = {
   kind: RecurringKind;
   amount: number;
   dayOfMonth: number;
+  frequency: string;
+  dayOfWeek: number | null;
+  monthOfYear: number | null;
+  isMonthEnd: boolean;
   bucket: Bucket | null;
   categoryId: string | null;
   categoryName: string | null;
@@ -43,6 +47,10 @@ export async function getRecurringRules(): Promise<RecurringRuleView[]> {
     kind: r.kind,
     amount: Number(r.amount),
     dayOfMonth: r.dayOfMonth,
+    frequency: r.frequency,
+    dayOfWeek: r.dayOfWeek,
+    monthOfYear: r.monthOfYear,
+    isMonthEnd: r.isMonthEnd,
     bucket: r.bucket,
     categoryId: r.categoryId,
     categoryName: r.category?.name ?? null,
@@ -121,6 +129,10 @@ export async function createRecurringRule(
       kind: data.kind,
       amount: data.amount,
       dayOfMonth: data.dayOfMonth,
+      frequency: data.frequency ?? "MONTHLY",
+      dayOfWeek: data.frequency === "WEEKLY" ? data.dayOfWeek : null,
+      monthOfYear: data.frequency === "YEARLY" ? data.monthOfYear : null,
+      isMonthEnd: data.frequency !== "WEEKLY" && (data.isMonthEnd ?? false),
       bucket,
       categoryId,
       incomeCategoryId,
@@ -215,6 +227,10 @@ export async function updateRecurringRule(
       kind: data.kind,
       amount: data.amount,
       dayOfMonth: data.dayOfMonth,
+      frequency: data.frequency ?? "MONTHLY",
+      dayOfWeek: data.frequency === "WEEKLY" ? data.dayOfWeek : null,
+      monthOfYear: data.frequency === "YEARLY" ? data.monthOfYear : null,
+      isMonthEnd: data.frequency !== "WEEKLY" && (data.isMonthEnd ?? false),
       bucket,
       categoryId,
       incomeCategoryId,

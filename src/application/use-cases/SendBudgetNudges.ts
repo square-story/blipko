@@ -1,3 +1,8 @@
+import {
+  recurringOnDate,
+  type RecurringSchedule,
+  type CalendarDate,
+} from "../../utils/recurringSchedule";
 import { Bucket, NotificationDosage, RecurringRule } from "@prisma/client";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IExpenseRepository } from "../../domain/repositories/IExpenseRepository";
@@ -44,14 +49,20 @@ const NUDGE_WINDOWS: Record<NotificationDosage, number[]> = {
 };
 
 // Subscriptions get forgotten "until the charge actually goes" — name the
-// expense rules that post tomorrow. dayOfMonth is clamped to 1–28 at creation,
-// so there is no month-end gap to handle.
+// expense rules scheduled for tomorrow, including short-month clamps.
 export function chargesTomorrow(
-  rules: Array<Pick<RecurringRule, "kind" | "dayOfMonth" | "amount" | "note">>,
-  tomorrowDay: number,
+  rules: Array<
+    Pick<RecurringRule, "kind" | "dayOfMonth" | "amount" | "note"> &
+      RecurringSchedule
+  >,
+  tomorrowDay: number | CalendarDate,
 ): string | null {
   const due = rules.filter(
-    (r) => r.kind === "EXPENSE" && r.dayOfMonth === tomorrowDay,
+    (r) =>
+      r.kind === "EXPENSE" &&
+      (typeof tomorrowDay === "number"
+        ? r.dayOfMonth === tomorrowDay
+        : recurringOnDate(r, tomorrowDay)),
   );
   if (due.length === 0) return null;
   return `📅 Tomorrow: ${due
@@ -301,7 +312,7 @@ export class SendBudgetNudgesUseCase {
         }
         const tomorrow = chargesTomorrow(
           await this.recurringRuleRepository.findByUserId(user.id),
-          zonedParts(new Date(now.getTime() + DAY_MS), tz).day,
+          zonedParts(new Date(now.getTime() + DAY_MS), tz),
         );
         if (tomorrow) lines.push(tomorrow);
         await this.send(user.telegramId, lines.join("\n"));

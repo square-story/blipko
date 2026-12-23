@@ -14,6 +14,54 @@ export interface StatementTxn {
   cardBill: boolean; // credit-card bill payment
 }
 
+// UPI statements sometimes append the merchant category code (MCC). These
+// codes describe the merchant's business, not the exact item purchased, so
+// only use them when the user's category has a clear matching name.
+const MCC_CATEGORY_TERMS: Record<string, string[]> = {
+  "5411": ["grocery", "groceries", "supermarket"],
+  "5422": ["grocery", "groceries", "meat", "market"],
+  "5462": ["bakery", "bakeries"],
+  "5541": ["fuel", "petrol", "gas", "vehicle fuel"],
+  "5812": ["restaurant", "dining", "eating out"],
+  "5814": ["restaurant", "dining", "fast food", "eating out"],
+  "4814": ["phone", "mobile", "internet", "telecom"],
+  "4812": ["phone", "mobile", "telecom"],
+  "5651": ["clothing", "apparel"],
+  "5611": ["clothing", "apparel"],
+  "5621": ["clothing", "apparel"],
+  "5631": ["clothing", "apparel"],
+  "5691": ["clothing", "apparel"],
+  "5699": ["clothing", "apparel"],
+  "5732": ["electronics", "technology"],
+  "5251": ["hardware", "home improvement"],
+  "5310": ["department store", "shopping"],
+  "5122": ["pharmacy", "medicine", "healthcare"],
+  "5912": ["pharmacy", "medicine", "healthcare"],
+  "8071": ["dentist", "dental", "healthcare", "medical"],
+  "8099": ["healthcare", "medical"],
+  "4784": ["toll", "transport", "travel"],
+};
+
+export function suggestedCategoryId<T extends { id: string; name: string }>(
+  txn: Pick<StatementTxn, "narration">,
+  categories: T[],
+): string | null {
+  // Only inspect explicit four-digit fields on UPI rows. Other bank reference
+  // numbers can also contain four digits and must not be treated as an MCC.
+  if (!/^(?:upiout|upiin|upi\s+in)\//i.test(txn.narration.trim())) return null;
+  const segments = txn.narration.split("/").slice(3);
+  const code = segments
+    .map((part) => part.trim())
+    .find((part) => /^\d{4}$/.test(part));
+  const terms = code ? MCC_CATEGORY_TERMS[code] : undefined;
+  if (!terms) return null;
+  const matches = categories.filter((category) => {
+    const name = category.name.toLowerCase().replace(/&/g, "and");
+    return terms.some((term) => name.includes(term));
+  });
+  return matches.length === 1 ? matches[0]!.id : null;
+}
+
 export interface Mapping {
   headerRow: number;
   date: number;
@@ -97,6 +145,10 @@ const CARD_BILL =
 // Rails, directions and channel codes: never the payee.
 const STOP = new Set([
   "upi",
+  "upiout",
+  "upiin",
+  "up",
+  "in",
   "dr",
   "cr",
   "p2m",
@@ -127,11 +179,36 @@ const letters = (s: string) => s.match(/\p{L}/gu)?.length ?? 0;
 const titleCase = (s: string) =>
   s.toLowerCase().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
 
+function cleanUpiCounterparty(raw: string): string | null {
+  // UPIOUT/<rrn>/<payee-or-vpa>/... and UPI IN/<rrn>/<payer-vpa>/...
+  // use the third segment for the counterparty. RRN and terminal/MCC fields
+  // must never become names. Strip numeric suffixes from bank-generated VPAs.
+  const handle = raw.split("@")[0] ?? raw;
+  const name = handle
+    .replace(/\d+/g, " ")
+    .replace(/[._-]+/g, " ")
+    .split(/\s+/)
+    .filter((word) => word && !STOP.has(word.toLowerCase()))
+    .join(" ")
+    .replace(CORP, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return letters(name) >= 3 ? titleCase(name).slice(0, MAX_PAYEE) : null;
+}
+
 // The name the money went to, from a narration like
 // "UPI-SWIGGY-SWIGGY8@YBL-YESB0YBLUPI-631234567890-PAYMENT FROM PHONE".
 // First real name wins; a VPA's handle is the fallback when the bank printed
 // only remarks around it (ICICI: "UPI/…/Payment from Ph/swiggy8@ybl/YES BANK").
 export function payeeFromNarration(narration: string): string {
+  const upiCounterparty = /^(?:upiout|upiin|upi\s+in)\/[^/]+\/([^/]+)/i.exec(
+    narration.trim(),
+  );
+  if (upiCounterparty) {
+    const parsed = cleanUpiCounterparty(upiCounterparty[1]!);
+    if (parsed) return parsed;
+  }
+
   let vpa: string | null = null;
   for (const raw of narration.split(/[/-]+/)) {
     const token = raw.trim();

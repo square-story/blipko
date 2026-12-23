@@ -68,7 +68,7 @@ export function DataTablePagination<TData>({
         </div>
         <div className="flex items-center justify-center font-medium text-sm">
           Page {table.getState().pagination.pageIndex + 1} of{" "}
-          {table.getPageCount()}
+          {Math.max(1, table.getPageCount())}
         </div>
         <div className="flex items-center space-x-2">
           <Button

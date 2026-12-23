@@ -25,6 +25,7 @@ import * as closingTheLoop from "../../content/changelog/2026-11-07-closing-the-
 import * as headsUp from "../../content/changelog/2026-11-07-heads-up.mdx";
 import * as balanceCheck from "../../content/changelog/2026-11-17-balance-check.mdx";
 import * as statementImport from "../../content/changelog/2026-11-17-statement-import.mdx";
+import * as transactionsAndData from "../../content/changelog/2026-12-23-transactions-and-data.mdx";
 
 const modules = [
   telegram,
@@ -42,6 +43,7 @@ const modules = [
   headsUp,
   balanceCheck,
   statementImport,
+  transactionsAndData,
 ];
 
 // ── The `meta` contract ────────────────────────────────────────────────────
