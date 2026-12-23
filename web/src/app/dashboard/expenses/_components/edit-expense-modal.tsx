@@ -1,20 +1,12 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
-import { CalendarIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Calendar } from "@/components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
+import { DatePicker, fromDatePickerValue, toDatePickerValue } from "@/components/date-picker";
 import {
   Form,
   FormControl,
@@ -56,8 +48,6 @@ export function EditExpenseModal({
 }: EditExpenseModalProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [dateOpen, setDateOpen] = useState(false);
-
   const form = useForm<ExpenseCreateInput>({
     resolver: zodResolver(expenseCreateSchema),
     defaultValues: {
@@ -134,35 +124,13 @@ export function EditExpenseModal({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Date</FormLabel>
-                    <Popover open={dateOpen} onOpenChange={setDateOpen}>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              "w-full justify-start text-left font-normal",
-                              !field.value && "text-muted-foreground",
-                            )}
-                          >
-                            <CalendarIcon className="mr-2 h-4 w-4" />
-                            {field.value
-                              ? format(field.value, "PPP")
-                              : "Pick a date"}
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar
-                          mode="single"
-                          captionLayout="dropdown"
-                          selected={field.value}
-                          onSelect={(d) => {
-                            if (d) field.onChange(d);
-                            setDateOpen(false);
-                          }}
-                        />
-                      </PopoverContent>
-                    </Popover>
+                    <FormControl>
+                      <DatePicker
+                        label="Date"
+                        value={toDatePickerValue(field.value)}
+                        onChange={(value) => field.onChange(fromDatePickerValue(value))}
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}

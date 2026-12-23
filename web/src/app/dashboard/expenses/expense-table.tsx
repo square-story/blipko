@@ -9,7 +9,7 @@ import {
     ColumnFiltersState,
 } from "@tanstack/react-table";
 import { useQueryState, parseAsInteger, parseAsString } from "nuqs";
-import { ExpenseData, ExpenseFilters } from "@/lib/actions/expenses";
+import { ExpenseData } from "@/lib/actions/expenses";
 import type { CategoryStat } from "@/lib/actions/categories";
 import { DataTable } from "@/components/data-table/data-table";
 import { getExpenseColumns } from "./_components/columns";
@@ -26,7 +26,7 @@ interface ExpenseTableProps {
     categories: CategoryStat[];
     // Pins the table to one category (the /categories/[id] detail page). The
     // category is then fixed context, not a filter: it stays out of the URL and
-    // its column is hidden, but exports stay scoped to it.
+    // its column is hidden.
     lockedCategoryId?: string;
 }
 
@@ -149,13 +149,6 @@ export function ExpenseTable({
         setSearch(newVal);
     };
 
-    const currentFilters: ExpenseFilters = {
-        search: search || undefined,
-        bucket: bucket || undefined,
-        categoryId: lockedCategoryId ?? categoryId ?? undefined,
-        from: from || undefined,
-        to: to || undefined,
-    };
 
     const table = useReactTable({
         data,
@@ -207,7 +200,7 @@ export function ExpenseTable({
                 />
             }
         >
-            <ExpenseTableToolbar table={table} categoryOptions={categoryOptions} filters={currentFilters} />
+            <ExpenseTableToolbar table={table} categoryOptions={categoryOptions} />
         </DataTable>
     );
 }

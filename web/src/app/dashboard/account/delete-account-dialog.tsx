@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Download, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
     Dialog,
     DialogClose,
@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { deleteMyAccount } from "@/lib/actions/user";
 import { DELETE_PHRASE, isDeleteConfirmed } from "@/lib/delete-confirm";
+import { DownloadArchiveButton } from "./data-card";
 import { toast } from "@/lib/toast";
 
 // Everything that cascades from the User row. Keep in step with
@@ -39,12 +40,8 @@ const NOT_AFFECTED = [
 
 export function DeleteAccountDialog({
     email,
-    onExport,
-    isExporting,
 }: {
     email: string | null;
-    onExport: () => void;
-    isExporting: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [typed, setTyped] = useState("");
@@ -106,15 +103,7 @@ export function DeleteAccountDialog({
                         <p className="text-muted-foreground">
                             Download everything as a file before you delete.
                         </p>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={onExport}
-                            disabled={isExporting}
-                        >
-                            <Download className="size-4" />
-                            {isExporting ? "Exporting…" : "Export my data"}
-                        </Button>
+                        <DownloadArchiveButton />
                     </section>
                 </div>
 

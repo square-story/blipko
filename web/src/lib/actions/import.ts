@@ -4,10 +4,9 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { generateId } from "@/lib/id";
+import { createHash } from "node:crypto";
 import { INCOME_FALLBACK_CATEGORY } from "@/lib/budget";
 import { DEFAULT_TZ, zonedYmd } from "@/lib/time";
-import { divertExpenseToLinkedBox } from "@/lib/box-transfer";
 import {
   findRememberedCategories,
   phraseMemoryKey,
@@ -75,6 +74,8 @@ async function sessionUser() {
 function revalidateAll(): void {
   for (const path of [
     "/dashboard",
+    "/dashboard/account/data",
+    "/dashboard/transactions",
     "/dashboard/expenses",
     "/dashboard/income",
     "/dashboard/categories",
@@ -191,11 +192,38 @@ export async function previewImport(
   };
 }
 
+export interface ImportReceiptView {
+  batchId: string;
+  expenses: number;
+  income: number;
+  undoneAt: Date | null;
+}
+
+const receiptFields = {
+  batchId: true,
+  expenses: true,
+  income: true,
+  undoneAt: true,
+} as const;
+
+export async function getLatestImportReceipt(): Promise<ImportReceiptView | null> {
+  const user = await sessionUser();
+  if (!user) return null;
+  return prisma.importReceipt.findFirst({
+    where: { userId: user.id },
+    orderBy: [{ createdAt: "desc" }, { batchId: "desc" }],
+    select: receiptFields,
+  });
+}
+
 export async function commitImport(
   input: CommitRow[],
-): Promise<Result<{ batchId: string; expenses: number; income: number }>> {
+  batchId: string,
+): Promise<Result<ImportReceiptView>> {
   const user = await sessionUser();
   if (!user) return { success: false, message: "Unauthorized" };
+  if (!z.uuid().safeParse(batchId).success)
+    return { success: false, message: "Invalid import ID" };
   const parsed = commitSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -203,6 +231,30 @@ export async function commitImport(
       message: parsed.error.issues[0]?.message ?? "Invalid import",
     };
   }
+  const receiptKey = { userId_batchId: { userId: user.id, batchId } };
+  const payloadHash = createHash("sha256")
+    .update(JSON.stringify(parsed.data))
+    .digest("hex");
+  const replay = (
+    receipt: ImportReceiptView & { payloadHash: string },
+  ): Result<ImportReceiptView> =>
+    receipt.payloadHash === payloadHash
+      ? {
+          success: true,
+          batchId,
+          expenses: receipt.expenses,
+          income: receipt.income,
+          undoneAt: receipt.undoneAt,
+        }
+      : {
+          success: false,
+          message:
+            "This confirmation was already used for a different selection. Choose the file again.",
+        };
+
+  const existing = await prisma.importReceipt.findUnique({ where: receiptKey });
+  if (existing) return replay(existing);
+
   const debits = parsed.data.filter((r) => r.txn.kind === "DEBIT");
   const credits = parsed.data.filter((r) => r.txn.kind === "CREDIT");
 
@@ -240,11 +292,30 @@ export async function commitImport(
     };
   }
 
-  const batchId = generateId({ length: 16 });
   const rawText = (narration: string) => `[import] ${narration}`.slice(0, 500);
 
-  const [created] = await prisma.$transaction([
-    prisma.expense.createManyAndReturn({
+  const result = await prisma.$transaction(async (tx) => {
+    // The primary key serialises concurrent confirmations. PostgreSQL waits
+    // for the winning transaction to finish before reporting a conflict.
+    const claimed = await tx.importReceipt.createMany({
+      data: [
+        {
+          userId: user.id,
+          batchId,
+          payloadHash,
+          expenses: debits.length,
+          income: credits.length,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    if (!claimed.count) {
+      const receipt = await tx.importReceipt.findUniqueOrThrow({
+        where: receiptKey,
+      });
+      return { first: false, receipt };
+    }
+    const created = await tx.expense.createManyAndReturn({
       data: debits.map(({ txn, categoryId }) => ({
         userId: user.id,
         amount: txn.amount,
@@ -265,8 +336,8 @@ export async function commitImport(
         note: true,
         date: true,
       },
-    }),
-    prisma.income.createMany({
+    });
+    await tx.income.createMany({
       data: credits.map(({ txn, incomeCategoryId }) => ({
         userId: user.id,
         amount: txn.amount,
@@ -277,34 +348,54 @@ export async function commitImport(
         date: importDate(txn.date, user.tz),
         batchId,
       })),
-    }),
-  ]);
+    });
 
-  // A spend in a box-linked category moves into that box, same as when it is
-  // categorised anywhere else on the dashboard.
-  const linked = new Set(
-    (
-      await prisma.box.findMany({
+    // Divert linked expenses in the same transaction as the receipt. A retry
+    // must never observe a completed import with only half a transfer.
+    const boxes = await tx.box.findMany({
+      where: { userId: user.id, isArchived: false, categoryId: { in: catIds } },
+      select: { id: true, categoryId: true },
+    });
+    const boxIds = new Map(boxes.map((box) => [box.categoryId, box.id]));
+    const entries = created.flatMap((expense) => {
+      const boxId = expense.categoryId && boxIds.get(expense.categoryId);
+      return boxId
+        ? [
+            {
+              userId: user.id,
+              boxId,
+              date: expense.date,
+              amount: expense.amount,
+              direction: "OUT" as const,
+              source: "LINKED" as const,
+              note: expense.note,
+              sourceExpenseId: expense.id,
+            },
+          ]
+        : [];
+    });
+    if (entries.length) {
+      await tx.boxEntry.createMany({ data: entries });
+      await tx.expense.updateMany({
         where: {
           userId: user.id,
-          isArchived: false,
-          categoryId: { in: catIds },
+          id: { in: entries.map((entry) => entry.sourceExpenseId) },
         },
-        select: { categoryId: true },
-      })
-    ).map((b) => b.categoryId),
-  );
-  for (const e of created) {
-    if (e.categoryId && linked.has(e.categoryId)) {
-      await divertExpenseToLinkedBox(user.id, {
-        expenseId: e.id,
-        categoryId: e.categoryId,
-        amount: Number(e.amount),
-        note: e.note,
-        date: e.date,
+        data: { isDeleted: true, deletedAt: new Date() },
       });
     }
-  }
+    return {
+      first: true,
+      receipt: {
+        batchId,
+        payloadHash,
+        expenses: debits.length,
+        income: credits.length,
+        undoneAt: null,
+      },
+    };
+  });
+  if (!result.first) return replay(result.receipt);
 
   // Teach the bot: next time this payee is filed the same way, in chat too.
   const taught = new Map<string, string>();
@@ -316,12 +407,7 @@ export async function commitImport(
   }
 
   revalidateAll();
-  return {
-    success: true,
-    batchId,
-    expenses: debits.length,
-    income: credits.length,
-  };
+  return replay(result.receipt);
 }
 
 export async function undoImport(
@@ -332,10 +418,19 @@ export async function undoImport(
   const id = z.string().min(1).max(40).safeParse(batchId);
   if (!id.success) return { success: false, message: "Invalid import" };
 
+  const receipt = await prisma.importReceipt.findUnique({
+    where: { userId_batchId: { userId: user.id, batchId: id.data } },
+    select: { undoneAt: true },
+  });
+  if (!receipt) return { success: false, message: "Import not found" };
+  if (receipt.undoneAt) return { success: true, count: 0 };
   const where = { userId: user.id, batchId: id.data };
   const expenseIds = (
     await prisma.expense.findMany({ where, select: { id: true } })
   ).map((e) => e.id);
+  const incomeIds = (
+    await prisma.income.findMany({ where, select: { id: true } })
+  ).map((i) => i.id);
   const now = new Date();
   const [expenses, incomes, diverted] = await prisma.$transaction([
     prisma.expense.updateMany({
@@ -351,10 +446,17 @@ export async function undoImport(
     prisma.boxEntry.updateMany({
       where: {
         userId: user.id,
-        sourceExpenseId: { in: expenseIds },
+        OR: [
+          { sourceExpenseId: { in: expenseIds } },
+          { sourceIncomeId: { in: incomeIds } },
+        ],
         isDeleted: false,
       },
       data: { isDeleted: true, deletedAt: now },
+    }),
+    prisma.importReceipt.updateMany({
+      where: { ...where, undoneAt: null },
+      data: { undoneAt: now },
     }),
   ]);
 

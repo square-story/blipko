@@ -122,8 +122,7 @@ export async function settleCarryForward(
 // every chart built on them.
 function revalidateCarry(): void {
   revalidatePath("/dashboard");
-  revalidatePath("/dashboard/income");
-  revalidatePath("/dashboard/expenses");
+  revalidatePath("/dashboard/transactions");
   revalidatePath("/dashboard/boxes");
   revalidatePath("/dashboard/analytics");
   revalidatePath("/dashboard/categories");

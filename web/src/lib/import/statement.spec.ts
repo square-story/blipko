@@ -11,6 +11,7 @@ import {
   parseAmount,
   parseStatementDate,
   payeeFromNarration,
+  suggestedCategoryId,
   toTransactions,
 } from "./statement";
 
@@ -113,12 +114,44 @@ describe("payeeFromNarration", () => {
       "TO TRANSFER-UPI/DR/631234567895/BIGBASKET/YESB/bigbasket@ybl/Payment--",
       "Bigbasket",
     ],
+    ["UPIOUT/667155324819/mahima.general1@fbl/UP/0742", "Mahima General"],
+    ["UPIOUT/667155324819/sbibhim.instant532947372/5814", "Sbibhim Instant"],
+    ["UPI IN/667155324819/rahul.k@okaxis/UPI/0000", "Rahul K"],
   ])("%s → %s", (narration, payee) => {
     expect(payeeFromNarration(narration)).toBe(payee);
   });
 
   it("caps the payee at the note limit", () => {
     expect(payeeFromNarration("A".repeat(300)).length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("suggestedCategoryId", () => {
+  const categories = [
+    { id: "groceries", name: "Groceries" },
+    { id: "dining", name: "Dining Out" },
+    { id: "subscriptions", name: "Online Subscriptions" },
+  ];
+
+  it.each([
+    ["UPIOUT/123456789012/shop@upi/UP/5411", "groceries"],
+    ["UPIOUT/123456789012/cafe@upi/5814", "dining"],
+  ])("matches a known merchant code in %s", (narration, expected) => {
+    expect(suggestedCategoryId({ narration }, categories)).toBe(expected);
+  });
+
+  it("leaves unknown codes and categories without a clear match for review", () => {
+    expect(
+      suggestedCategoryId(
+        { narration: "UPIOUT/123456789012/shop@upi/0000" },
+        categories,
+      ),
+    ).toBeNull();
+    expect(
+      suggestedCategoryId({ narration: "UPIOUT/123456789012/shop@upi/5411" }, [
+        { id: "other", name: "Other" },
+      ]),
+    ).toBeNull();
   });
 });
 
@@ -165,6 +198,39 @@ describe("detectColumns", () => {
         amount: 500,
         kind: "CREDIT",
         payee: "Anita",
+        cash: false,
+      },
+    ]);
+  });
+
+  it("detects a statement with a preamble and reads UPI counterparties", () => {
+    const rows = parseCsv(
+      "Statement of account from,01/11/2026,to,30/11/2026\n" +
+        "Sl. No.,Tran Date,Particulars,Value Date,Tran Type,Cheque Details,Withdrawal,Deposit,Balance Amount\n" +
+        "1,01/11/2026,UPIOUT/667155324819/mahima.general1@fbl/UP/0742,01/11/2026,UPI,,140.00,,48219.84\n" +
+        "2,02/11/2026,UPI IN/667155324820/rahul.k@okaxis/UPI/0000,02/11/2026,UPI,,,500.00,48719.84",
+    );
+    const mapping = detectColumns(rows);
+    expect(mapping).toEqual({
+      headerRow: 1,
+      date: 1,
+      description: 2,
+      debit: 6,
+      credit: 7,
+    });
+    expect(toTransactions(rows, mapping!).txns.map(brief)).toEqual([
+      {
+        date: "2026-11-01",
+        amount: 140,
+        kind: "DEBIT",
+        payee: "Mahima General",
+        cash: false,
+      },
+      {
+        date: "2026-11-02",
+        amount: 500,
+        kind: "CREDIT",
+        payee: "Rahul K",
         cash: false,
       },
     ]);

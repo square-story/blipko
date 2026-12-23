@@ -548,9 +548,7 @@ async function moveTransactionToBox(
   ]);
 
   revalidatePath("/dashboard");
-  revalidatePath(
-    kind === "expense" ? "/dashboard/expenses" : "/dashboard/income",
-  );
+  revalidatePath("/dashboard/transactions");
   revalidatePath("/dashboard/boxes");
   revalidatePath("/dashboard/analytics");
   revalidatePath("/dashboard/categories");
@@ -639,9 +637,7 @@ async function trackTransactionToBox(
   });
 
   revalidatePath("/dashboard");
-  revalidatePath(
-    kind === "expense" ? "/dashboard/expenses" : "/dashboard/income",
-  );
+  revalidatePath("/dashboard/transactions");
   revalidatePath("/dashboard/boxes");
   revalidatePath("/dashboard/analytics");
 
@@ -753,9 +749,7 @@ export async function moveBoxEntryBackToBudget(
   ]);
 
   revalidatePath("/dashboard");
-  revalidatePath(
-    kind === "expense" ? "/dashboard/expenses" : "/dashboard/income",
-  );
+  revalidatePath("/dashboard/transactions");
   revalidatePath("/dashboard/boxes");
   revalidatePath("/dashboard/analytics");
   revalidatePath("/dashboard/categories");

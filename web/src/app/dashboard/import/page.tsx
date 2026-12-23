@@ -1,19 +1,5 @@
-import { ContentLayout } from "@/components/admin-panel/content-layout";
-import { getCategories } from "@/lib/actions/categories";
-import { getIncomeCategories } from "@/lib/actions/income";
-import { ImportWizard } from "./_components/import-wizard";
+import { redirect } from "next/navigation";
 
-export default async function Page() {
-  const [categories, incomeCategories] = await Promise.all([
-    getCategories(),
-    getIncomeCategories(),
-  ]);
-  return (
-    <ContentLayout title="Import">
-      <ImportWizard
-        categories={categories}
-        incomeCategories={incomeCategories}
-      />
-    </ContentLayout>
-  );
+export default function Page() {
+  redirect("/dashboard/account/data#import");
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Upload } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -33,6 +34,7 @@ import { CategoryCombobox } from "@/components/category-combobox";
 import type { CategoryStat } from "@/lib/actions/categories";
 import type { IncomeCategoryOption } from "@/lib/actions/income";
 import {
+  type ImportReceiptView,
   commitImport,
   previewImport,
   undoImport,
@@ -42,6 +44,7 @@ import {
   type Mapping,
   type StatementTxn,
   detectColumns,
+  suggestedCategoryId,
   toTransactions,
 } from "@/lib/import/statement";
 import { INCOME_FALLBACK_CATEGORY, formatMoney } from "@/lib/budget";
@@ -63,7 +66,9 @@ type ManualMap = { date?: number; description?: number; debit?: number; credit?:
 export function ImportWizard({
   categories,
   incomeCategories,
+  initialReceipt = null,
 }: {
+  initialReceipt?: ImportReceiptView | null;
   categories: CategoryStat[];
   incomeCategories: IncomeCategoryOption[];
 }) {
@@ -71,7 +76,8 @@ export function ImportWizard({
   const [manual, setManual] = useState<ManualMap>({});
   const [items, setItems] = useState<Item[] | null>(null);
   const [untracked, setUntracked] = useState(0);
-  const [done, setDone] = useState(false);
+  const [receipt, setReceipt] = useState(initialReceipt);
+  const confirmationId = useRef<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const fallbackIncome =
@@ -106,6 +112,8 @@ export function ImportWizard({
         txns.map((txn, i) => ({
           txn,
           ...res.rows[i]!,
+          categoryId: res.rows[i]!.categoryId ??
+            (txn.kind === "DEBIT" ? suggestedCategoryId(txn, categories) : null),
           incomeCategoryId: txn.kind === "CREDIT" ? fallbackIncome : null,
         })),
       );
@@ -118,7 +126,7 @@ export function ImportWizard({
     // Parsed here, in the browser: the statement itself never leaves the device.
     const parsed = parseCsv(await file.text());
     setItems(null);
-    setDone(false);
+    confirmationId.current = null;
     setManual({});
     setRows(parsed);
     const mapping = detectColumns(parsed);
@@ -146,6 +154,15 @@ export function ImportWizard({
       ),
     );
 
+  const setPayee = (payee: string, kind: StatementTxn["kind"], nextPayee: string) =>
+    setItems((cur) =>
+      cur!.map((it) =>
+        it.txn.payee === payee && it.txn.kind === kind
+          ? { ...it, txn: { ...it.txn, payee: nextPayee } }
+          : it,
+      ),
+    );
+
   const toggle = (i: number, on: boolean) =>
     setItems((cur) => cur!.map((it, j) => (j === i ? { ...it, include: on } : it)));
 
@@ -155,37 +172,28 @@ export function ImportWizard({
       toast.error("Nothing ticked to import.");
       return;
     }
+    if (chosen.some((it) => !it.txn.payee.trim())) {
+      toast.error("Add a payee to each selected row.");
+      return;
+    }
     startTransition(async () => {
-      const res = await commitImport(
-        chosen.map(({ txn, categoryId, incomeCategoryId }) => ({
-          txn,
-          categoryId,
-          incomeCategoryId,
-        })),
-      );
-      if (!res.success) {
-        toast.error(res.message);
-        return;
+      confirmationId.current ??= crypto.randomUUID();
+      try {
+        const res = await commitImport(
+          chosen.map(({ txn, categoryId, incomeCategoryId }) => ({ txn, categoryId, incomeCategoryId })),
+          confirmationId.current,
+        );
+        if (!res.success) {
+          toast.error(res.message);
+          return;
+        }
+        setReceipt(res);
+        setItems(null);
+        setRows(null);
+        confirmationId.current = null;
+      } catch {
+        toast.error("Couldn’t confirm the import. Retry to check the result.");
       }
-      const { batchId } = res;
-      const parts = [
-        res.expenses && `${res.expenses} expense${res.expenses === 1 ? "" : "s"}`,
-        res.income && `${res.income} income`,
-      ].filter(Boolean);
-      toast.success(`Imported ${parts.join(" and ")}`, {
-        duration: 15_000,
-        action: {
-          label: "Undo",
-          onClick: async () => {
-            const undo = await undoImport(batchId);
-            if (undo.success) toast.success("Import undone");
-            else toast.error(undo.message);
-          },
-        },
-      });
-      setItems(null);
-      setRows(null);
-      setDone(true);
     });
   };
 
@@ -203,11 +211,38 @@ export function ImportWizard({
   }, [items]);
 
   const header = rows && headerRow >= 0 ? rows[headerRow]! : [];
-  const needsMapping = rows && !items && !pending && !detectColumns(rows);
+  const needsMapping = Boolean(rows && !items && !detectColumns(rows));
+  const step = items ? "review" : needsMapping ? "mapping" : "upload";
+  const stepHeading = useRef<HTMLDivElement>(null);
+  const previousStep = useRef(step);
+
+  useEffect(() => {
+    if (previousStep.current !== step) {
+      previousStep.current = step;
+      stepHeading.current?.focus();
+    }
+  }, [step]);
+
+  const startOver = () => {
+    setRows(null);
+    setItems(null);
+    setManual({});
+    confirmationId.current = null;
+  };
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <Card>
+      <nav aria-label="Import progress">
+        <ol className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {([ ["upload", "Choose file"], ["mapping", "Map columns"], ["review", "Review"] ] as const).map(([key, label], index) => (
+            <li key={key} aria-current={step === key ? "step" : undefined} className={step === key ? "font-semibold text-foreground" : "text-muted-foreground"}>
+              <span aria-hidden="true">{index + 1}. </span>{label}{key === "mapping" && <span className="text-xs"> (if needed)</span>}
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div key={step} ref={stepHeading} tabIndex={-1} role="region" aria-label={step === "upload" ? "Choose file" : step === "mapping" ? "Map columns" : "Review transactions"} className="space-y-6 outline-none motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+      {step === "upload" && <Card>
         <CardHeader>
           <CardTitle>Import a bank statement</CardTitle>
           <CardDescription>
@@ -241,18 +276,30 @@ export function ImportWizard({
             <a href="/statement-template.csv" download className="inline-block underline underline-offset-4">Download sample CSV</a>
             <pre className="overflow-x-auto rounded-md border p-3 text-xs" aria-label="CSV format example">{"Date,Description,Debit,Credit\n2026-12-01,Groceries,250,\n2026-12-02,Salary,,30000"}</pre>
           </div>
-          {done && (
-            <p className="text-sm text-muted-foreground">
-              Done. See them under{" "}
-              <Link href="/dashboard/expenses" className="underline">
-                Transactions
-              </Link>
-              ; uncategorised ones are waiting in the needs-review list on the
-              dashboard.
-            </p>
+          {receipt && (
+            <div aria-live="polite" className="space-y-2 rounded-md border p-3">
+              <p className="font-medium">{receipt.undoneAt ? "Last import undone" : "Last import completed"}</p>
+              <p className="text-sm text-muted-foreground">
+                {receipt.expenses} expense {receipt.expenses === 1 ? "entry" : "entries"} · {receipt.income} income {receipt.income === 1 ? "entry" : "entries"}
+              </p>
+              {!receipt.undoneAt && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href="/dashboard/transactions" className="text-sm underline">View transactions</Link>
+                  <Button variant="outline" disabled={pending} onClick={() => startTransition(async () => {
+                    try {
+                      const result = await undoImport(receipt.batchId);
+                      if (result.success) setReceipt({ ...receipt, undoneAt: new Date() });
+                      else toast.error(result.message);
+                    } catch {
+                      toast.error("Couldn’t confirm undo. Please try again.");
+                    }
+                  })}>Undo import</Button>
+                </div>
+              )}
+            </div>
           )}
         </CardContent>
-      </Card>
+      </Card>}
 
       {needsMapping && (
         <Card>
@@ -291,16 +338,17 @@ export function ImportWizard({
                 </Select>
               </div>
             ))}
-            <Button onClick={applyManual} className="sm:col-span-2 w-fit">
-              Read statement
-            </Button>
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <Button onClick={applyManual} disabled={pending}>{pending ? "Reading…" : "Read statement"}</Button>
+              <Button variant="outline" onClick={startOver} disabled={pending}>Choose another file</Button>
+            </div>
           </CardContent>
         </Card>
       )}
 
       {items && counts && (
         <Card>
-          <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
+          <CardHeader className="flex-col items-start justify-between gap-4 space-y-0 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <CardTitle>Review</CardTitle>
               <CardDescription>
@@ -315,9 +363,15 @@ export function ImportWizard({
                 </p>
               )}
             </div>
-            <Button onClick={onImport} disabled={pending || counts.selected === 0}>
-              {pending ? "Importing…" : `Import ${counts.selected}`}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={pending} onClick={() => {
+                if (rows && !detectColumns(rows)) setItems(null);
+                else startOver();
+              }}>{rows && !detectColumns(rows) ? "Back to columns" : "Choose another file"}</Button>
+              <Button onClick={onImport} disabled={pending || counts.selected === 0}>
+                {pending ? "Importing…" : `Import ${counts.selected}`}
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <Table>
@@ -342,8 +396,15 @@ export function ImportWizard({
                       />
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{it.txn.date}</TableCell>
-                    <TableCell className="max-w-56 truncate" title={it.txn.narration}>
-                      {it.txn.payee}
+                    <TableCell className="min-w-44">
+                      <Input
+                        aria-label={`Payee ${i + 1}`}
+                        className="h-9"
+                        maxLength={100}
+                        value={it.txn.payee}
+                        onChange={(event) => setPayee(it.txn.payee, it.txn.kind, event.target.value)}
+                        title={it.txn.narration}
+                      />
                     </TableCell>
                     <TableCell
                       className={`text-right tabular-nums ${it.txn.kind === "CREDIT" ? "text-emerald-600" : ""}`}
@@ -395,6 +456,7 @@ export function ImportWizard({
           </CardContent>
         </Card>
       )}
+      </div>
     </div>
   );
 }

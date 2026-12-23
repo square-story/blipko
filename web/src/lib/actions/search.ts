@@ -50,13 +50,13 @@ export async function searchTransactions(
       id: row.id,
       kind: "Expense" as const,
       note: row.note || "Expense",
-      href: `/dashboard/expenses?search=${encodeURIComponent(term)}`,
+      href: `/dashboard/transactions?type=expense&search=${encodeURIComponent(term)}`,
     })),
     ...income.map((row) => ({
       id: row.id,
       kind: "Income" as const,
       note: row.note || row.source || "Income",
-      href: `/dashboard/income?search=${encodeURIComponent(term)}`,
+      href: `/dashboard/transactions?type=income&search=${encodeURIComponent(term)}`,
     })),
   ];
 }

@@ -7,7 +7,6 @@ import {
   Tag,
   RefreshCw,
   PiggyBank,
-  Upload,
 } from "lucide-react";
 
 type Submenu = {
@@ -46,7 +45,7 @@ export function getMenuList(): Group[] {
       groupLabel: "Budget",
       menus: [
         {
-          href: "/dashboard/expenses",
+          href: "/dashboard/transactions",
           label: "Transactions",
           icon: Receipt,
         },
@@ -70,11 +69,6 @@ export function getMenuList(): Group[] {
           label: "Boxes",
           icon: PiggyBank,
         },
-        {
-          href: "/dashboard/import",
-          label: "Import",
-          icon: Upload,
-        },
       ],
     },
     {
@@ -92,7 +86,5 @@ export function getMenuList(): Group[] {
 
 export function isMenuActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === href;
-  if (href === "/dashboard/expenses" && pathname === "/dashboard/income")
-    return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }

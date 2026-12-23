@@ -3,6 +3,7 @@
 import { useQueryState } from "nuqs";
 import { analyticsParams } from "@/lib/analytics/search-params";
 import type { CycleMeta } from "@/lib/actions/analytics";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export function CategoryCycleControl({
   cycles,
@@ -19,18 +20,16 @@ export function CategoryCycleControl({
   return (
     <label className="flex items-center gap-3 text-sm font-medium">
       Budget cycle
-      <select
-        aria-label="Category budget cycle"
-        value={selectedKey}
-        onChange={(event) => void setCycle(event.target.value)}
-        className="h-9 rounded-md border bg-background px-3 text-sm"
-      >
-        {[...cycles].reverse().map((cycle) => (
-          <option key={cycle.key} value={cycle.key}>
+      <Select value={selectedKey} onValueChange={(value) => void setCycle(value)}>
+        <SelectTrigger aria-label="Category budget cycle" className="w-52"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {[...cycles].reverse().map((cycle) => (
+          <SelectItem key={cycle.key} value={cycle.key}>
             {cycle.label}{cycle.isCurrent ? " (current)" : ""}
-          </option>
-        ))}
-      </select>
+          </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </label>
   );
 }

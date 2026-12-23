@@ -114,6 +114,7 @@ model User {
   sessions      Session[]
 
   // Core relations
+  importReceipts   ImportReceipt[]
   expenses         Expense[]
   incomes          Income[]
   budgetConfig     BudgetConfig?
@@ -595,4 +596,20 @@ model ClarityScore {
   updatedAt DateTime @updatedAt
 
   @@unique([userId, cycleKey])
+}
+
+// One receipt per confirmed statement import. The client reuses the ID when
+// retrying that confirmation, including after an ambiguous network response.
+model ImportReceipt {
+  userId      String
+  batchId     String
+  payloadHash String
+  expenses    Int
+  income      Int
+  createdAt   DateTime  @default(now())
+  undoneAt    DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, batchId])
+  @@index([userId, createdAt])
 }

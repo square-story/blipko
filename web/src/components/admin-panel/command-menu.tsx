@@ -118,6 +118,9 @@ export function CommandMenu() {
                     ))}
                     <CommandSeparator />
                     <CommandGroup heading="Settings">
+                        <CommandItem value="Settings Data Import bank statement Export transactions CSV Archive" onSelect={() => runCommand(() => router.push("/dashboard/account/data"))}>
+                            Import and export data
+                        </CommandItem>
                         <CommandItem
                             onSelect={() => {
                                 runCommand(() => setPrivacyOn(!privacyOn));

@@ -178,45 +178,8 @@ export async function deleteExpenses(ids: string[]) {
     data: { isDeleted: true, deletedAt: new Date() },
   });
 
-  revalidatePath("/dashboard/expenses");
+  revalidatePath("/dashboard/transactions");
   return { success: true };
-}
-
-function csvCell(value: string): string {
-  if (/[",\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-export async function exportExpensesCsv(
-  filters: ExpenseFilters,
-): Promise<{ success: boolean; csv?: string; message?: string }> {
-  const session = await auth();
-  if (!session?.user?.id) return { success: false, message: "Unauthorized" };
-
-  const where = buildWhere(session.user.id, filters);
-  const expenses = await prisma.expense.findMany({
-    where,
-    include: { category: { select: { name: true } } },
-    orderBy: { date: "desc" },
-  });
-
-  const header = ["Date", "Amount", "Bucket", "Category", "Note", "Source"];
-  const rows = expenses.map((e) =>
-    [
-      e.date.toISOString().split("T")[0],
-      String(Number(e.amount)),
-      e.bucket,
-      e.category?.name ?? "",
-      e.note ?? "",
-      e.source,
-    ]
-      .map(csvCell)
-      .join(","),
-  );
-
-  return { success: true, csv: [header.join(","), ...rows].join("\n") };
 }
 
 export async function getNeedsReviewExpenses() {
@@ -351,7 +314,7 @@ export async function updateExpense(id: string, input: ExpenseEditInput) {
     });
     if (transfer.transferred) {
       revalidatePath("/dashboard");
-      revalidatePath("/dashboard/expenses");
+      revalidatePath("/dashboard/transactions");
       revalidatePath("/dashboard/categories");
       revalidatePath("/dashboard/analytics");
       revalidatePath("/dashboard/boxes");
@@ -369,7 +332,7 @@ export async function updateExpense(id: string, input: ExpenseEditInput) {
   });
 
   revalidatePath("/dashboard");
-  revalidatePath("/dashboard/expenses");
+  revalidatePath("/dashboard/transactions");
   revalidatePath("/dashboard/categories");
   revalidatePath("/dashboard/analytics");
   return { success: true, movedToBox: undefined as string | undefined };
@@ -440,7 +403,7 @@ export async function createExpense(input: ExpenseCreateInput) {
   });
   for (const path of [
     "/dashboard",
-    "/dashboard/expenses",
+    "/dashboard/transactions",
     "/dashboard/categories",
     "/dashboard/analytics",
     "/dashboard/boxes",

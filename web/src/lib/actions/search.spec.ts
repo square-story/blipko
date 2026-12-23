@@ -37,6 +37,8 @@ describe("transaction search privacy", () => {
         }),
       );
     }
-    expect(results[0].href).toBe("/dashboard/expenses?search=tea%20%26%20cake");
+    expect(results[0].href).toBe(
+      "/dashboard/transactions?type=expense&search=tea%20%26%20cake",
+    );
   });
 });

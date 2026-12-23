@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
+import { parseCsv } from "../../web/src/lib/import/csv";
 import { randomUUID } from "node:crypto";
 
 const requireWeb = createRequire(`${process.cwd()}/web/package.json`);
@@ -7,6 +9,42 @@ const { PrismaClient } = requireWeb("@prisma/client");
 const db = new PrismaClient();
 let userId: string;
 const token = randomUUID();
+
+async function chooseDate(
+  page: import("@playwright/test").Page,
+  label: string,
+  value: string,
+) {
+  const [year, month, day] = value.split("-").map(Number);
+  await page.getByRole("button", { name: label, exact: true }).click();
+  const calendar = page.getByRole("dialog").last();
+  const delta =
+    (year - new Date().getFullYear()) * 12 + month - 1 - new Date().getMonth();
+  const direction = delta < 0 ? "Previous" : "Next";
+  for (let i = 0; i < Math.abs(delta); i++) {
+    await calendar
+      .getByRole("button", {
+        name: new RegExp(`Go to the ${direction} Month`, "i"),
+      })
+      .click();
+  }
+  const monthName = new Date(year, month - 1, 1).toLocaleString("en-US", {
+    month: "long",
+  });
+  const suffix =
+    day % 10 === 1 && day !== 11
+      ? "st"
+      : day % 10 === 2 && day !== 12
+        ? "nd"
+        : day % 10 === 3 && day !== 13
+          ? "rd"
+          : "th";
+  await calendar
+    .getByRole("button", {
+      name: new RegExp(`${monthName} ${day}${suffix}, ${year}`),
+    })
+    .click();
+}
 
 test.beforeAll(async () => {
   // A real database session exercises auth and server actions without an OAuth
@@ -50,6 +88,11 @@ test.afterAll(async () => {
 });
 
 test("navigation, empty state, and accessible controls", async ({ page }) => {
+  const duplicateKeyErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("same key"))
+      duplicateKeyErrors.push(message.text());
+  });
   await page.goto("/dashboard/expenses");
   await expect(page.getByText("Page 1 of 1", { exact: true })).toBeVisible();
   const active = page.locator('aside nav a[aria-current="page"]');
@@ -58,20 +101,51 @@ test("navigation, empty state, and accessible controls", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Collapse sidebar", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Income", exact: true }).click();
+  await expect(page).toHaveURL(/transactions.*type=expense/);
+  await page.goto("/dashboard/income");
+  await expect(page).toHaveURL(/transactions.*type=income/);
   await expect(active).toHaveCount(1);
   await expect(active).toContainText("Transactions");
+  await page.goto("/dashboard/transactions");
+  await page.getByRole("tab", { name: "Expenses", exact: true }).click();
+  await expect(page).toHaveURL(/transactions\?type=expense/);
+  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(page).toHaveURL("/dashboard/transactions");
+  await page.getByRole("combobox", { name: "Bucket" }).first().click();
+  await page.getByRole("option", { name: "Needs", exact: true }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/bucket=NEEDS/);
+  const controlHeights = await Promise.all(
+    [
+      page.getByRole("searchbox", { name: "Search" }).first(),
+      page.getByRole("button", { name: "From", exact: true }).first(),
+      page.getByRole("button", { name: "To", exact: true }).first(),
+      page.getByRole("combobox", { name: "Category" }).first(),
+      page.getByRole("combobox", { name: "Bucket" }).first(),
+      page.getByRole("button", { name: "Apply filters" }),
+      page.getByRole("link", { name: /Clear filters/ }),
+    ].map((control) =>
+      control.evaluate((element) =>
+        Math.round(element.getBoundingClientRect().height),
+      ),
+    ),
+  );
+  expect(new Set(controlHeights).size).toBe(1);
   await page.goto("/dashboard");
   await expect(
     page.getByRole("link", { name: "Add Expense", exact: true }),
   ).toBeVisible();
+  expect(duplicateKeyErrors).toEqual([]);
 });
 
 test("create expense and income, reload, search, and verify persisted records", async ({
   page,
 }) => {
   await page.goto("/dashboard/expenses");
-  await page.getByRole("button", { name: "Add Expense", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add transaction", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Expense", exact: true }).click();
   const expenseDialog = page.getByRole("dialog", { name: "Add Expense" });
   await expenseDialog.getByLabel("Amount", { exact: true }).fill("321.45");
   await expenseDialog
@@ -109,7 +183,10 @@ test("create expense and income, reload, search, and verify persisted records", 
   ).toBeVisible();
 
   await page.goto("/dashboard/income");
-  await page.getByRole("button", { name: "Add Income", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add transaction", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Income", exact: true }).click();
   const incomeDialog = page.getByRole("dialog", { name: "Add Income" });
   await incomeDialog.getByLabel("Amount", { exact: true }).fill("2500");
   await incomeDialog
@@ -143,15 +220,19 @@ test("historical categories, import format, and marketing actions", async ({
   await page.goto("/dashboard/analytics?tab=categories");
   const cycle = page.getByLabel("Category budget cycle");
   await expect(cycle).toBeVisible();
-  const options = await cycle
-    .locator("option")
-    .evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
-  expect(options.length).toBeGreaterThan(1);
-  await cycle.selectOption(options[1]);
-  await expect(page).toHaveURL(new RegExp(`categoryCycle=${options[1]}`));
+  const currentCycle = new URL(page.url()).searchParams.get("categoryCycle");
+  await cycle.click();
+  const options = page.getByRole("option");
+  expect(await options.count()).toBeGreaterThan(1);
+  const nextLabel = await options.nth(1).textContent();
+  await options.nth(1).click();
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("categoryCycle"))
+    .not.toBe(currentCycle);
   await page.reload();
-  await expect(cycle).toHaveValue(options[1]);
+  await expect(cycle).toContainText(nextLabel || "");
   await page.goto("/dashboard/import");
+  await expect(page).toHaveURL(/dashboard\/account\/data/);
   await expect(page.getByLabel("CSV format example")).toContainText(
     "Date,Description,Debit,Credit",
   );
@@ -170,6 +251,33 @@ test("historical categories, import format, and marketing actions", async ({
   await expect(
     page.getByRole("button", { name: "Use dark theme", exact: true }),
   ).toHaveCount(1);
+});
+
+test("UPI statement import extracts and lets the user correct payees", async ({
+  page,
+}) => {
+  await page.goto("/dashboard/account/data");
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "bank-statement.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Statement of account from,01/11/2026,to,30/11/2026\n" +
+        "Sl. No.,Tran Date,Particulars,Value Date,Tran Type,Cheque Details,Withdrawal,Deposit,Balance Amount\n" +
+        "1,01/11/2026,UPIOUT/667155324819/mahima.general1@fbl/UP/0742,01/11/2026,UPI,,140.00,,48219.84\n" +
+        "2,02/11/2026,UPI IN/667155324820/rahul.k@okaxis/UPI/0000,02/11/2026,UPI,,,500.00,48719.84\n" +
+        "3,03/11/2026,UPIOUT/667155324821/shop@upi/UPI/5411,03/11/2026,UPI,,80.00,,48639.84",
+    ),
+  });
+  const payeeOne = page.getByRole("textbox", { name: "Payee 1" });
+  const payeeTwo = page.getByRole("textbox", { name: "Payee 2" });
+  await expect(payeeOne).toHaveValue("Mahima General");
+  await expect(payeeTwo).toHaveValue("Rahul K");
+  await expect(page.getByText("E2E Groceries", { exact: false })).toBeVisible();
+  await expect(page.getByRole("combobox").first()).toContainText(
+    "Uncategorised",
+  );
+  await payeeOne.fill("Mahima Store");
+  await expect(payeeTwo).toHaveValue("Rahul K");
 });
 
 test("recurring schedules persist weekly, yearly, and month-end settings", async ({
@@ -255,4 +363,143 @@ test("recurring schedules persist weekly, yearly, and month-end settings", async
       }),
     )
     .toBe(1);
+});
+
+test("Settings exports the mixed ledger on the account’s local date and import recognizes both rows", async ({
+  page,
+}) => {
+  // 00:15 in Kolkata on April 9, still April 8 in UTC.
+  const date = new Date("2026-04-08T18:45:00Z");
+  const note = 'Market, "April"';
+  await db.expense.create({
+    data: {
+      userId,
+      date,
+      amount: 43.5,
+      bucket: "NEEDS",
+      note,
+      rawText: note,
+      confidence: 1,
+    },
+  });
+  await db.income.create({
+    data: {
+      userId,
+      date,
+      amount: 275,
+      note: "April refund",
+      rawText: "April refund",
+      confidence: 1,
+    },
+  });
+  await page.goto("/dashboard/transactions");
+  await expect(page.getByText(note, { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("April refund", { exact: true }).first(),
+  ).toBeVisible();
+  await page.goto("/dashboard/account/data");
+  const downloadRows = async () => {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download transactions CSV" }).click(),
+    ]);
+    const bytes = await readFile((await file.path())!);
+    return { bytes, rows: parseCsv(bytes.toString("utf8")) };
+  };
+  const all = await downloadRows();
+  expect(all.rows[0]).toEqual([
+    "Date",
+    "Description",
+    "Debit",
+    "Credit",
+    "Category",
+    "Bucket",
+    "Source",
+  ]);
+  expect(
+    all.rows.some(
+      (row) =>
+        row[0] === "2026-04-09" &&
+        row[1] === note &&
+        Number(row[2]) === 43.5 &&
+        row[3] === "",
+    ),
+  ).toBe(true);
+  expect(
+    all.rows.some(
+      (row) =>
+        row[0] === "2026-04-09" &&
+        row[1] === "April refund" &&
+        row[2] === "" &&
+        Number(row[3]) === 275,
+    ),
+  ).toBe(true);
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "export.csv",
+      mimeType: "text/csv",
+      buffer: all.bytes,
+    });
+  await expect(page.getByText("Already logged?", { exact: true })).toHaveCount(
+    all.rows.length - 1,
+  );
+  await page.getByRole("combobox", { name: "Transaction type" }).click();
+  await page.getByRole("option", { name: "Income", exact: true }).click();
+  await expect(
+    page.getByText(/\d+ transactions? · \d+ income · 0 expenses/),
+  ).toBeVisible();
+  await chooseDate(page, "From date", "2026-04-09");
+  await chooseDate(page, "To date", "2026-04-09");
+  await expect(
+    page.getByText("1 transaction · 1 income · 0 expenses", { exact: true }),
+  ).toBeVisible();
+  const filtered = await downloadRows();
+  expect(filtered.rows.map((row) => row[1])).toEqual([
+    "Description",
+    "April refund",
+  ]);
+});
+
+test("mixed ledger pages stay stable across tied dates on mobile", async ({
+  page,
+}) => {
+  const date = new Date("2026-03-10T12:00:00Z");
+  const common = (i: number) => ({
+    userId,
+    date,
+    amount: i + 1,
+    note: `Pagination fixture ${i}`,
+    rawText: "Pagination fixture",
+    confidence: 1,
+  });
+  await db.expense.createMany({
+    data: Array.from({ length: 7 }, (_, i) => ({
+      ...common(i),
+      bucket: "NEEDS",
+    })),
+  });
+  await db.income.createMany({
+    data: Array.from({ length: 6 }, (_, i) => common(i + 7)),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    "/dashboard/transactions?search=Pagination+fixture&perPage=10",
+  );
+  const visibleNotes = page.getByText(/^Pagination fixture \d+$/);
+  await expect(visibleNotes.first()).toBeVisible();
+  const first = await visibleNotes.allTextContents();
+  expect(first.length).toBe(10);
+  await page.getByRole("button", { name: "Go to next page" }).click();
+  await expect(visibleNotes).toHaveCount(3);
+  expect(
+    new Set([...first, ...(await visibleNotes.allTextContents())]).size,
+  ).toBe(13);
+  await page.reload();
+  await expect(visibleNotes).toHaveCount(3);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });
