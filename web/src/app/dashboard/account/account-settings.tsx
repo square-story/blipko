@@ -224,7 +224,8 @@ function BudgetRow({ initial }: { initial: BudgetSettings }) {
     const money = new Intl.NumberFormat(initial.locale, {
         style: "currency",
         currency: initial.currency,
-        maximumFractionDigits: 0,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
     });
 
     const openModal = () => {

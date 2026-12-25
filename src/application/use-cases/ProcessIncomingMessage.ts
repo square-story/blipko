@@ -89,6 +89,7 @@ export interface ProcessIncomingMessageOutput {
 export type PreparedMessage =
   | { kind: "link"; platformUserId: string; token: string }
   | { kind: "limited"; platformUserId: string }
+  | { kind: "currencyMismatch"; platformUserId: string; currency: string }
   | { kind: "unlinked"; platformUserId: string }
   | { kind: "pre" | "post"; context: ProcessContext };
 
@@ -313,6 +314,32 @@ export class ProcessIncomingMessageUseCase {
     const user = await this.userRepository.findByTelegramId(platformUserId);
     if (!user) return { kind: "unlinked", platformUserId };
 
+    // A symbol on a remembered phrase or /balance must never silently
+    // relabel money. Blipko keeps a single account currency.
+    const symbols: Record<string, string> = {
+      "₹": "INR",
+      $: "USD",
+      "€": "EUR",
+      "£": "GBP",
+    };
+    const markers =
+      payload.textMessage.match(
+        /(?:[₹$€£]|\b(?:INR|GBP|EUR|USD))(?=\s*\d)|(?<=\d)\s*(?:INR|GBP|EUR|USD)\b/gi,
+      ) ?? [];
+    if (
+      user.currency &&
+      markers.some(
+        (marker) =>
+          (symbols[marker] ?? marker.trim().toUpperCase()) !== user.currency,
+      )
+    ) {
+      return {
+        kind: "currencyMismatch",
+        platformUserId,
+        currency: user.currency,
+      };
+    }
+
     const historyRows = await this.conversationRepository.getRecent(user.id, 6);
     const history: ConversationTurn[] = historyRows.map((h) => ({
       role: h.role === "model" ? "model" : "user",
@@ -436,9 +463,11 @@ export class ProcessIncomingMessageUseCase {
       });
       return { response, parsed: unknown };
     }
-    if (prepared.kind === "limited") {
+    if (prepared.kind === "limited" || prepared.kind === "currencyMismatch") {
       const response =
-        "Daily AI limit reached. Try again after midnight UTC. You can still use /status, /report and the dashboard.";
+        prepared.kind === "limited"
+          ? "Daily AI limit reached. Try again after midnight UTC. You can still use /status, /report and the dashboard."
+          : `Your account uses ${prepared.currency}. Please enter the amount in ${prepared.currency}. No currency conversion was applied.`;
       await this.messageService.sendMessage({
         to: prepared.platformUserId,
         body: response,

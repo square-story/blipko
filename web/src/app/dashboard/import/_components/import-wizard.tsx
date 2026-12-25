@@ -108,7 +108,7 @@ export function ImportWizard({
   );
 
   const preview = (all: string[][], mapping: Mapping) => {
-    const { txns, skipped } = toTransactions(all, mapping);
+    const { txns, skipped } = toTransactions(all, mapping, currency);
     if (txns.length === 0) {
       toast.error("No transactions found — check the columns.");
       return;
@@ -137,7 +137,7 @@ export function ImportWizard({
           incomeCategoryId: txn.kind === "CREDIT" ? fallbackIncome : null,
         })),
       );
-      if (skipped > 0) toast.info(`${skipped} rows without a date or amount were skipped.`);
+      if (skipped > 0) toast.info(`${skipped} rows without a valid date or ${currency} amount were skipped.`);
     });
   };
 
