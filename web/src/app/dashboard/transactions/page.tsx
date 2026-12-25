@@ -1,3 +1,6 @@
+import { getLatestImportReceipt } from "@/lib/actions/import";
+import { ImportWizard } from "../import/_components/import-wizard";
+import { TransactionExport } from "../account/data/transaction-export";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { X } from "lucide-react";
@@ -26,6 +29,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Tra
     prisma.user.findUniqueOrThrow({where:{id:userId},select:{timezone:true,currency:true,locale:true}}),
     getCategories(),getIncomeCategories(),
   ]);
+  const tool = value("tool");
+  const receipt = tool === "import" || tool === "export" ? await getLatestImportReceipt() : null;
   const type = params.type === "expense" || params.type === "income" ? params.type : "all";
   const from = ledgerDateBound(value("from"),user.timezone);
   const to = ledgerDateBound(value("to"),user.timezone,true);
@@ -51,8 +56,32 @@ export default async function Page({ searchParams }: { searchParams: Promise<Tra
             </TabsTrigger>)}
           </TabsList>
         </Tabs>
-        <AddTransaction categories={categories} incomeCategories={incomeCategories} initialType={initialType}/>
+        <div className="flex flex-wrap items-center gap-2">
+          {(["import","export"] as const).map(action => (
+            <Button key={action} variant="outline" asChild>
+              <Link scroll={false} href={transactionLink(params, { tool: action, add: undefined })}>
+                {action === "import" ? "Import CSV" : "Export CSV"}
+              </Link>
+            </Button>
+          ))}
+          <AddTransaction categories={categories} incomeCategories={incomeCategories} initialType={initialType}/>
+        </div>
       </div>
+      {(tool === "import" || tool === "export") && (
+        <section className="flex min-w-0 flex-col gap-2" aria-label="CSV tools">
+          <Button variant="ghost" className="self-end" asChild>
+            <Link scroll={false} href={transactionLink(params, { tool: undefined, add: undefined })}>
+              <X data-icon="inline-start" />Close CSV tools
+            </Link>
+          </Button>
+          {tool === "import"
+            ? <ImportWizard currency={user.currency} categories={categories} incomeCategories={incomeCategories} initialReceipt={receipt} />
+            : <>
+              <p className="text-sm text-muted-foreground">Choose what to export below. Table filters apply only to the list.</p>
+              <TransactionExport timezone={user.timezone} revision={JSON.stringify(receipt)} />
+            </>}
+        </section>
+      )}
       <form key={`filters-${transactionLink(params)}`} action="/dashboard/transactions" className="flex flex-wrap items-end gap-2">
         {type !== "all" && <input type="hidden" name="type" value={type}/>}
         {filters.sort && <input type="hidden" name="sort" value={filters.sort}/>}
