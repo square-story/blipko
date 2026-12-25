@@ -109,6 +109,7 @@ async function OverviewSection({
                     initialReceipt={receipt}
                     buckets={buckets}
                     offerFirstExpense={offerFirstExpense}
+                    trackedBalance={anchor ? balance : null}
                     categories={categories}
                     incomeCategories={incomeCategories}
                     currency={currency}
