@@ -1,5 +1,6 @@
 "use server";
 
+import { trackedBalance } from "@/lib/tracked-balance";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -43,6 +44,8 @@ export async function getBudgetOverview() {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
+      balanceAnchor: true,
+      balanceAnchorAt: true,
       monthlyIncome: true,
       currency: true,
       locale: true,
@@ -187,7 +190,13 @@ export async function getBudgetOverview() {
 
   const totalSpent = buckets.reduce((sum, b) => sum + b.spent, 0);
   // What's left in hand this cycle: everything logged in minus everything out.
-  const balance = incomeThisMonth - totalSpent;
+  const anchor =
+    user?.balanceAnchor != null && user.balanceAnchorAt
+      ? { amount: Number(user.balanceAnchor), at: user.balanceAnchorAt }
+      : null;
+  const balance = anchor
+    ? await trackedBalance(userId, anchor.amount, anchor.at)
+    : incomeThisMonth - totalSpent;
 
   // Category breakdown for the current month (named, spend desc).
   const categoryIds = categoryGroups
@@ -270,6 +279,8 @@ export async function getBudgetOverview() {
     buckets,
     totalSpent,
     balance,
+    anchor,
+    balanceTimezone: tz,
     recentExpenses,
     categoryBreakdown,
     hasOnboarded: user?.hasOnboarded ?? false,
