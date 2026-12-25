@@ -39,7 +39,7 @@ export function parsePhraseAmount(text: string): PhraseAmount | null {
   let amount: number | null = null;
   const words: string[] = [];
   for (const token of tokens) {
-    const value = parseBareAmount(token, false);
+    const value = parseBareAmount(token);
     if (value === null) {
       words.push(token);
       continue;

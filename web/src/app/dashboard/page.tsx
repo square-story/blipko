@@ -138,7 +138,7 @@ async function OverviewSection({
                     <Stat>
                         <StatLabel>Income This Cycle</StatLabel>
                         <StatValue>
-                            <AnimatedNumber value={incomeThisMonth} format={currencyFormat} />
+                            <AnimatedNumber value={incomeThisMonth} locales={locale} format={currencyFormat} />
                         </StatValue>
                         <StatDescription>
                             Logged this cycle · budget on{" "}
@@ -164,7 +164,7 @@ async function OverviewSection({
                     <Stat>
                         <StatLabel>Spent This Cycle</StatLabel>
                         <StatValue>
-                            <AnimatedNumber value={totalSpent} format={currencyFormat} />
+                            <AnimatedNumber value={totalSpent} locales={locale} format={currencyFormat} />
                         </StatValue>
                         <StatDescription>{periodLabel}</StatDescription>
                         <StatIndicator color="warning">

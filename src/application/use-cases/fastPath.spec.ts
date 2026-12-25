@@ -15,6 +15,7 @@ describe("parsePhraseAmount", () => {
   });
 
   it("handles the ways an amount is actually typed", () => {
+    expect(parsePhraseAmount("coffee $ 2.35")).toMatchObject({ amount: 2.35 });
     expect(parsePhraseAmount("chai ₹30")).toMatchObject({ amount: 30 });
     expect(parsePhraseAmount("petrol ₹ 1,200")).toMatchObject({
       phrase: "petrol",

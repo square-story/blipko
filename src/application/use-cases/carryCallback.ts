@@ -27,7 +27,7 @@ export interface CarryCallback {
 // Amounts ride in the callback_data rather than a staged row. It is the user's
 // own money and they can type any figure anyway, so there is nothing to guard
 // that the typed path does not already allow.
-const amt = (amount: number): string => String(Math.round(amount));
+const amt = (amount: number): string => String(Number(amount.toFixed(2)));
 
 export const carryCb = {
   savings: (cycleKey: string, amount: number) =>
@@ -43,7 +43,7 @@ export const carryCb = {
 };
 
 function parseAmount(raw: string | undefined): number | null {
-  if (!raw || !/^\d{1,9}$/.test(raw)) return null;
+  if (!raw || !/^\d{1,9}(?:\.\d{1,2})?$/.test(raw)) return null;
   const n = Number(raw);
   return n > 0 ? n : null;
 }

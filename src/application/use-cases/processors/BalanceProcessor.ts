@@ -106,7 +106,7 @@ export class BalanceProcessor implements MessageProcessor {
       );
     }
 
-    const amount = Math.round(gap);
+    const amount = Math.round(gap * 100) / 100;
     const body =
       `${head}\n\n${formatMoney(amount)} isn't accounted for — usually small cash or UPI spends that never got logged.\n` +
       `Paid a credit-card bill? Tap Skip — those spends are already logged.`;

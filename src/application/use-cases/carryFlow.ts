@@ -20,14 +20,13 @@ export const CARRY_EXPENSE_CATEGORY = "Carried Forward";
 // carry question but "chai 500" still logs a chai.
 const BARE_AMOUNT = /^\s*(?:[₹$£€]\s*|rs\.?\s*)?([\d,]+)(\.\d{1,2})?\s*$/i;
 
-export function parseBareAmount(text: string, whole = true): number | null {
+export function parseBareAmount(text: string): number | null {
   const m = BARE_AMOUNT.exec(text ?? "");
   if (!m) return null;
   // Indian grouping is normal here ("12,700"); the digits are what matter.
   const digits = m[1]!.replace(/,/g, "");
   if (!/^\d{1,9}$/.test(digits)) return null;
-  const value = Number(digits + (m[2] ?? ""));
-  const n = whole ? Math.round(value) : value;
+  const n = Number(digits + (m[2] ?? ""));
   return n > 0 ? n : null;
 }
 

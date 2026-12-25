@@ -102,7 +102,7 @@ export class SendCycleReportUseCase {
     const cycleKey = periodKey(user.payday, now, tz);
     const carry =
       cashLeftover > 0 && user.carryDecidedKey !== cycleKey
-        ? carryQuestion(cycleKey, Math.round(cashLeftover))
+        ? carryQuestion(cycleKey, Math.round(cashLeftover * 100) / 100)
         : null;
 
     // NEEDS is a placeholder bucket — the ledger row is per-user-per-cycle.

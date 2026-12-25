@@ -36,9 +36,9 @@ describe("carryCallback", () => {
     });
   });
 
-  it("rounds the amount so the grammar stays integer-only", () => {
+  it("keeps fractional amounts when carrying a balance", () => {
     expect(parseCarryCallback(carryCb.savings(KEY, 12700.46))?.amount).toBe(
-      12700,
+      12700.46,
     );
   });
 
@@ -53,7 +53,7 @@ describe("carryCallback", () => {
       `car:${KEY}:s:`, // amount empty
       `car:${KEY}:s:0`, // zero is not money to carry
       `car:${KEY}:s:-5`,
-      `car:${KEY}:s:12.5`, // amounts are integers in the grammar
+      `car:${KEY}:s:12.555`, // at most two decimal places
       `car:${KEY}:s:100:extra`,
       `car:${KEY}:b:100`, // box id missing
       `car:${KEY}:x:100`, // x takes no amount
