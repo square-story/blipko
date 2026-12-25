@@ -9,6 +9,8 @@ import { z } from "zod";
 import { Bucket } from "@prisma/client";
 import {
   BUCKETS,
+  CURRENCIES,
+  localeForCurrency,
   DEFAULT_SPLIT,
   bucketBudget,
   effectiveMonthlyIncome,
@@ -328,7 +330,10 @@ const settingsSchema = z
   .object({
     monthlyIncome: z.number().min(0).max(1_000_000_000).optional(),
     payday: z.number().int().min(1).max(28).optional(),
-    currency: z.string().min(1).max(8).optional(),
+    currency: z
+      .string()
+      .refine((value) => CURRENCIES.some((c) => c.value === value))
+      .optional(),
     locale: z.string().min(2).max(16).optional(),
     timezone: z
       .string()
@@ -392,7 +397,7 @@ export async function updateBudgetSettings(input: {
   if (d.monthlyIncome !== undefined) userData.monthlyIncome = d.monthlyIncome;
   if (d.payday !== undefined) userData.payday = d.payday;
   if (d.currency !== undefined) userData.currency = d.currency;
-  if (d.locale !== undefined) userData.locale = d.locale;
+  if (d.currency !== undefined) userData.locale = localeForCurrency(d.currency);
   if (d.timezone !== undefined) userData.timezone = d.timezone;
   if (d.notificationDosage !== undefined)
     userData.notificationDosage = d.notificationDosage;
@@ -418,7 +423,7 @@ export async function updateBudgetSettings(input: {
     });
   }
 
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/account");
   return { success: true };
 }

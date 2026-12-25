@@ -6,12 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { BudgetGauge } from "@/components/analytics/charts/budget-gauge";
 import { TONE, type Tone } from "@/lib/chart-palette";
 import { cn } from "@/lib/utils";
-import { formatMoney } from "@/lib/budget";
+import { useMoney } from "@/components/account-money";
 import { Plus, Minus } from "lucide-react";
 import type { BoxView } from "@/lib/actions/boxes";
 import { BoxEntryModal } from "../../_components/box-entry-modal";
 
-const money = (n: number) => formatMoney(n);
+
 
 export function BoxDetailHeader({
   box,
@@ -20,6 +20,7 @@ export function BoxDetailHeader({
   box: BoxView;
   currency?: string;
 }) {
+  const money = useMoney();
   const router = useRouter();
   const refresh = () => router.refresh();
 

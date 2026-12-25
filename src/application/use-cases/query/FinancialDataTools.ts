@@ -49,7 +49,7 @@ const FLAT_DELTA_PCT = 5;
 const NEAR_LIMIT_PCT = 80;
 
 const NO_SPEND_NOTE =
-  "No expenses are recorded for this range. That means nothing was logged — it is NOT the same as the user having spent ₹0.";
+  "No expenses are recorded for this range. That means nothing was logged — it is NOT the same as the user having spent zero.";
 const NO_INCOME_NOTE =
   "No income is recorded for this range. That means nothing was logged — it is NOT proof the user earned nothing.";
 

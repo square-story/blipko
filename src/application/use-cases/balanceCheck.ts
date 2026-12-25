@@ -15,7 +15,7 @@ const BALANCE_TEXT =
 // After the balance prefix, anything that looks like it was meant to be a
 // figure ("12k", "-500") is claimed rather than handed to the parser, which
 // has no balance concept and could log it as a spend.
-const LOOKS_NUMERIC = /^(?:[-−₹\d]|rs\b)/i;
+const LOOKS_NUMERIC = /^(?:[-−₹€£$\d]|rs\b)/i;
 
 // null → not a balance message (falls through to the parser).
 // { amount: null } → a bare "/balance", asking what the balance should be.
@@ -41,9 +41,13 @@ export type BalanceVerdict = "MATCH" | "MISSING" | "EXTRA";
 export function balanceVerdict(
   expected: number,
   actual: number,
+  currency = "INR",
 ): { gap: number; verdict: BalanceVerdict } {
   const gap = expected - actual;
-  const tolerance = Math.max(100, Math.abs(expected) * 0.01);
+  const tolerance = Math.max(
+    currency === "INR" ? 100 : 1,
+    Math.abs(expected) * 0.01,
+  );
   if (Math.abs(gap) < tolerance) return { gap, verdict: "MATCH" };
   return { gap, verdict: gap > 0 ? "MISSING" : "EXTRA" };
 }

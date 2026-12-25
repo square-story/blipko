@@ -85,7 +85,11 @@ export class BalanceProcessor implements MessageProcessor {
     now: Date,
   ): Promise<ProcessOutput> {
     const { user, platformUserId } = context;
-    const { gap, verdict } = balanceVerdict(exp.expected, actual);
+    const { gap, verdict } = balanceVerdict(
+      exp.expected,
+      actual,
+      user.currency,
+    );
     const head =
       `🔍 Balance check since ${this.day(exp.anchorAt, user.timezone)}\n` +
       `Started ${formatMoney(exp.anchor)} · income +${formatMoney(exp.income)} · spent −${formatMoney(exp.spent)}\n` +
