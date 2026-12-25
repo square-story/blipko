@@ -66,10 +66,10 @@ export const HomeContent = ({ session, latestChangelog, userCount, telegramBotUr
               </Link>
             </p>
             <h1 className="text-4xl max-[360px]:text-3xl md:text-5xl lg:text-6xl mt-6 sm:mt-8 font-bold tracking-tight text-foreground lg:text-balance leading-tight">
-              Powerful tracking,<br />zero hassle.
+              Track spending on Telegram.<br />See what’s left until payday.
             </h1>
             <p className="mt-4 text-base sm:text-lg text-muted-foreground max-w-2xl">
-              Text your spending to a Telegram bot in Malayalam, Manglish, Hindi or English — or just send a voice note. Blipko sorts every rupee into a 50/30/20 budget and tells you what&apos;s left before you overspend.
+              Type “chai 30” or send a voice note in Malayalam, Manglish, Hindi or English. Blipko categorizes each expense and updates your budget as you go.
             </p>
             <div className="flex flex-wrap mt-6 sm:mt-8 items-center gap-3 sm:gap-6">
               <a href={telegramBotUrl} target="_blank" rel="noopener noreferrer" className="rounded-md border px-3 sm:px-6 py-3 text-sm font-medium hover:bg-accent">Start Telegram Bot</a>
@@ -89,12 +89,17 @@ export const HomeContent = ({ session, latestChangelog, userCount, telegramBotUr
                       type="submit"
                       className="relative flex items-center justify-center gap-2 text-center font-medium transition-colors duration-200 ease-in-out select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:z-10 rounded-md bg-primary hover:bg-primary/90 h-11 px-3 sm:px-6 text-sm shadow"
                     >
-                      Get Started
+                      Set up with Google
                     </button>
                   </MetalFx>
                 </form>
               )}
 
+              {!session?.user && (
+                <p className="basis-full text-sm text-muted-foreground">
+                  Free during early access. Set up your budget with Google, then connect Telegram.
+                </p>
+              )}
               {userCount >= SOCIAL_PROOF_MIN_USERS && (
                 <div className="flex flex-wrap items-center gap-3">
                   <AvatarGroup className="-space-x-3">
