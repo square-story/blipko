@@ -92,12 +92,13 @@ export default function Onboarding({
 
   const incomeNum = Number(income.replace(/,/g, ""));
   const incomeValid =
-    incomeNum > 0 &&
+    income.trim() !== "" &&
+    incomeNum >= 0 &&
     incomeNum <= 1_000_000_000 &&
     /^\d*(\.\d{0,2})?$/.test(income);
   const { split } = plan;
   const monthlySaving = bucketBudget(incomeNum, split, "SAVINGS");
-  const deposits = Math.ceil(Number(target) / monthlySaving);
+  const deposits = monthlySaving > 0 ? Math.ceil(Number(target) / monthlySaving) : null;
   const goalValid =
     !goal ||
     (!!name.trim() &&
@@ -273,9 +274,19 @@ export default function Onboarding({
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="flex flex-col items-start gap-1">
+                    <Button type="button" variant="link" disabled={saving} onClick={() => setIncome("0")}>
+                      I don’t have a fixed income
+                    </Button>
+                    {incomeValid && incomeNum === 0 && (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        Your budget grows as you log earnings. Add income whenever you get paid.
+                      </p>
+                    )}
+                  </div>
                   {income && !incomeValid && (
                     <p role="alert" className="text-sm text-destructive">
-                      Enter a positive amount up to 1,000,000,000 with at most
+                      Enter zero or an amount up to 1,000,000,000 with at most
                       two decimal places.
                     </p>
                   )}
@@ -387,7 +398,9 @@ export default function Onboarding({
                             />
                           </label>
                           <p className="text-xs text-muted-foreground">
-                            {goalValid
+                            {goalValid && deposits === null
+                              ? "Add money whenever you earn it. "
+                              : goalValid
                               ? `${deposits} monthly ${deposits === 1 ? "deposit" : "deposits"} if you put all your savings here. `
                               : "Enter a name and a positive target up to 1,000,000,000 with at most two decimals. "}
                             Your box starts empty. You decide when to add money.

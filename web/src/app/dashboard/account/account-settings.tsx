@@ -270,7 +270,7 @@ function BudgetRow({ initial }: { initial: BudgetSettings }) {
                 open={open}
                 onOpenChange={setOpen}
                 title="Budget"
-                description="Set your income, cycle day, and budget split."
+                description="Set your cycle day and split. Enter 0 to budget from logged earnings."
                 canSave={canSave}
                 saving={saving}
                 onSave={save}
