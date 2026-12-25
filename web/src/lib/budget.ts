@@ -28,6 +28,20 @@ export const DEFAULT_SPLIT: BudgetSplit = {
   savingsPct: 20,
 };
 
+export const PLAN_OPTIONS = [
+  { id: "balanced", label: "Balanced", split: DEFAULT_SPLIT },
+  {
+    id: "saving",
+    label: "Save more",
+    split: { needsPct: 50, wantsPct: 20, savingsPct: 30 },
+  },
+  {
+    id: "essentials",
+    label: "Cover essentials",
+    split: { needsPct: 60, wantsPct: 25, savingsPct: 15 },
+  },
+] as const;
+
 // Median of a list (0 for empty). Robust central estimate — unlike the mean it
 // isn't dragged up by one lumpy month.
 export function median(nums: number[]): number {

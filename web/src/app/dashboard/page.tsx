@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
 import { getBudgetOverview } from "@/lib/actions/budget";
+import { getLatestImportReceipt } from "@/lib/actions/import";
+import { getIncomeCategories } from "@/lib/actions/income";
 import { getOnboardingTaxonomy } from "@/lib/actions/onboarding";
 import { getNeedsReviewExpenses } from "@/lib/actions/expenses";
 import { getCategories } from "@/lib/actions/categories";
@@ -31,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { AnimatedNumber } from "@/components/animated-number";
+import { SetupExtras } from "@/components/setup-extras";
 import Onboarding from "@/components/onboarding";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Wallet, TrendingDown, Scale, ArrowRight } from "lucide-react";
@@ -63,19 +66,25 @@ async function OverviewSection({
         recentExpenses,
         categoryBreakdown,
         hasOnboarded,
+        onboardingStep,
+        offerFirstExpense,
+        telegramConnected,
         carryPrompt,
         locale,
     } = await overviewPromise;
 
-    const taxonomy = hasOnboarded ? [] : await getOnboardingTaxonomy();
+    const extras = !hasOnboarded && onboardingStep === "extras";
     const needsReviewPromise = getNeedsReviewExpenses();
     const categoriesPromise = getCategories();
 
-    const [needsReview, categories, boxes, wrapped] = await Promise.all([
+    const [needsReview, categories, boxes, wrapped, taxonomy, incomeCategories, receipt] = await Promise.all([
         needsReviewPromise,
         categoriesPromise,
         getBoxes(),
         hasOnboarded ? getWrappedStats() : Promise.resolve(null),
+        !hasOnboarded && !extras ? getOnboardingTaxonomy() : [],
+        extras ? getIncomeCategories() : [],
+        extras ? getLatestImportReceipt() : null,
     ]);
 
     const currencyFormat = {
@@ -92,7 +101,20 @@ async function OverviewSection({
 
     return (
         <>
-            {!hasOnboarded && <Onboarding taxonomy={taxonomy} />}
+            {!hasOnboarded && !extras && (
+                <Onboarding taxonomy={taxonomy} initialCurrency={currency} restarting={onboardingStep === "restart"} />
+            )}
+            {extras && (
+                <SetupExtras
+                    initialReceipt={receipt}
+                    buckets={buckets}
+                    offerFirstExpense={offerFirstExpense}
+                    categories={categories}
+                    incomeCategories={incomeCategories}
+                    currency={currency}
+                    telegramConnected={telegramConnected}
+                />
+            )}
             {hasOnboarded && <ConnectTelegramBanner />}
             {wrapped && <WrappedLauncher stats={wrapped} />}
             {hasOnboarded && carryPrompt && (

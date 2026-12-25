@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { zonedYmd } from "@/lib/time";
 import { parseCsv } from "./csv";
 import { detectColumns, toTransactions } from "./statement";
 import {
   commitImport,
+  confirmMonthlyBill,
   getLatestImportReceipt,
   previewImport,
   undoImport,
@@ -97,6 +99,62 @@ describe.runIf(process.env.RUN_IMPORT_DB_TEST === "1")(
       });
       expect(await db.expense.count({ where })).toBe(0);
       expect(await db.income.count({ where })).toBe(0);
+    });
+    it("confirms a bill across separate imports once and skips the already paid month", async () => {
+      const userId = users[0]!;
+      session.user.id = userId;
+      await db.user.update({
+        where: { id: userId },
+        data: { timezone: "Asia/Kolkata" },
+      });
+      const month = zonedYmd(new Date(), "Asia/Kolkata").slice(0, 7);
+      const previous = new Date(month + "-01T00:00:00Z");
+      previous.setUTCMonth(previous.getUTCMonth() - 1);
+      const batchId = randomUUID();
+      for (const [date, id] of [
+        [previous.toISOString().slice(0, 10), randomUUID()],
+        [month + "-01", batchId],
+      ]) {
+        const result = await commitImport(
+          [
+            {
+              txn: {
+                date,
+                kind: "DEBIT",
+                amount: 99,
+                narration: "Internet",
+                payee: "Internet",
+                cash: false,
+                cardBill: false,
+              },
+            },
+          ],
+          id,
+        );
+        expect(result.success).toBe(true);
+      }
+      const receipt = await getLatestImportReceipt();
+      expect(receipt?.suggestions).toHaveLength(1);
+      const id = receipt!.suggestions![0]!.id;
+      session.user.id = users[1]!;
+      expect((await confirmMonthlyBill(batchId, id, "NEEDS")).success).toBe(
+        false,
+      );
+      session.user.id = userId;
+      expect((await confirmMonthlyBill(batchId, id, "NEEDS")).success).toBe(
+        true,
+      );
+      expect((await confirmMonthlyBill(batchId, id, "NEEDS")).success).toBe(
+        false,
+      );
+      expect((await getLatestImportReceipt())?.suggestions).toEqual([]);
+      await undoImport(batchId);
+      expect((await getLatestImportReceipt())?.suggestions).toBeUndefined();
+      expect(
+        await db.recurringRule.findMany({ where: { userId } }),
+      ).toMatchObject([
+        { note: "Internet", lastPostedKey: month, bucket: "NEEDS" },
+      ]);
     });
   },
 );

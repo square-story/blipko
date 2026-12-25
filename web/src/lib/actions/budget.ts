@@ -18,6 +18,7 @@ import {
 } from "@/lib/budget";
 import {
   DEFAULT_TZ,
+  isValidTimezone,
   cycleLabel,
   zonedBudgetPeriod,
   zonedPeriodDayInfo,
@@ -46,6 +47,8 @@ export async function getBudgetOverview() {
       currency: true,
       locale: true,
       hasOnboarded: true,
+      onboardingStep: true,
+      telegramId: true,
       payday: true,
       // For the carry-forward prompt: which cycle was settled, and whether the
       // account is old enough to have a previous cycle worth asking about.
@@ -72,6 +75,7 @@ export async function getBudgetOverview() {
     carryAgg,
     endedGrossAgg,
     endedSpendAgg,
+    priorExpense,
   ] = await Promise.all([
     prisma.budgetConfig.findUnique({ where: { userId } }),
     prisma.expense.groupBy({
@@ -133,6 +137,12 @@ export async function getBudgetOverview() {
         date: { gte: ended.start, lt: ended.end },
       },
     }),
+    user?.onboardingStep === "extras"
+      ? prisma.expense.findFirst({
+          where: { userId, isDeleted: false },
+          select: { id: true },
+        })
+      : null,
   ]);
 
   const expectedIncome = Number(user?.monthlyIncome ?? 0);
@@ -263,6 +273,9 @@ export async function getBudgetOverview() {
     recentExpenses,
     categoryBreakdown,
     hasOnboarded: user?.hasOnboarded ?? false,
+    onboardingStep: user?.onboardingStep,
+    offerFirstExpense: user?.onboardingStep === "extras" && !priorExpense,
+    telegramConnected: !!user?.telegramId,
     carryPrompt,
   };
 }
@@ -298,16 +311,6 @@ export async function getBudgetSettings() {
     savingsPct: config?.savingsPct ?? DEFAULT_SPLIT.savingsPct,
     notificationDosage: user?.notificationDosage ?? "OFF",
   };
-}
-
-// A valid IANA timezone id — Intl throws RangeError on an unknown zone.
-function isValidTimezone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 const settingsSchema = z

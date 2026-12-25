@@ -36,9 +36,11 @@ import type { IncomeCategoryOption } from "@/lib/actions/income";
 import {
   type ImportReceiptView,
   commitImport,
+  confirmMonthlyBill,
   previewImport,
   undoImport,
 } from "@/lib/actions/import";
+import type { MonthlyBill } from "@/lib/import/monthly-bills";
 import { parseCsv } from "@/lib/import/csv";
 import {
   type Mapping,
@@ -47,7 +49,7 @@ import {
   suggestedCategoryId,
   toTransactions,
 } from "@/lib/import/statement";
-import { INCOME_FALLBACK_CATEGORY, formatMoney } from "@/lib/budget";
+import { BUCKETS, BUCKET_META, INCOME_FALLBACK_CATEGORY, localeForCurrency } from "@/lib/budget";
 import { toast } from "@/lib/toast";
 
 const MAX_ROWS = 1000;
@@ -63,20 +65,34 @@ interface Item {
 // Manual column mapping, only when the header can't be recognised.
 type ManualMap = { date?: number; description?: number; debit?: number; credit?: number };
 
+export type ImportState = { step: "upload" | "mapping" | "review"; pending: boolean };
+
 export function ImportWizard({
   categories,
   incomeCategories,
   initialReceipt = null,
+  currency,
+  onSetupChange,
 }: {
+  currency: string;
+  onSetupChange?: (state: ImportState) => void;
   initialReceipt?: ImportReceiptView | null;
   categories: CategoryStat[];
   incomeCategories: IncomeCategoryOption[];
 }) {
+  const [dragging, setDragging] = useState(false);
+  const money = useMemo(() => new Intl.NumberFormat(localeForCurrency(currency), {
+    style: "currency", currency, trailingZeroDisplay: "stripIfInteger",
+  }), [currency]);
   const [rows, setRows] = useState<string[][] | null>(null);
   const [manual, setManual] = useState<ManualMap>({});
   const [items, setItems] = useState<Item[] | null>(null);
   const [untracked, setUntracked] = useState(0);
   const [receipt, setReceipt] = useState(initialReceipt);
+  const compactUpload = !!onSetupChange && !!receipt && !receipt.undoneAt;
+  const suggestions = initialReceipt?.batchId === receipt?.batchId && !receipt?.undoneAt
+    ? initialReceipt?.suggestions ?? []
+    : [];
   const confirmationId = useRef<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -102,7 +118,11 @@ export function ImportWizard({
       return;
     }
     startTransition(async () => {
-      const res = await previewImport(txns);
+      const res = await previewImport(txns).catch(() => null);
+      if (!res) {
+        toast.error("Couldn’t preview the statement. Please try again.");
+        return;
+      }
       if (!res.success) {
         toast.error(res.message);
         return;
@@ -121,16 +141,29 @@ export function ImportWizard({
     });
   };
 
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    // Parsed here, in the browser: the statement itself never leaves the device.
-    const parsed = parseCsv(await file.text());
-    setItems(null);
-    confirmationId.current = null;
-    setManual({});
-    setRows(parsed);
-    const mapping = detectColumns(parsed);
-    if (mapping) preview(parsed, mapping);
+  const onFile = (file: File | undefined) => {
+    if (!file || pending) return;
+    if (!/\.(csv|tsv|xls)$/i.test(file.name) && file.type !== "text/csv") {
+      toast.error("Choose a CSV statement. Export PDF or Excel statements as CSV first.");
+      return;
+    }
+    startTransition(async () => {
+      // Some banks use .xls for tab-separated text. Reject binary workbooks.
+      const text = await file.text().catch(() => null);
+      if (!text || text.includes("\0") || text.startsWith("%PDF")) {
+        toast.error("Couldn’t read this statement. Export it as CSV and try again.");
+        return;
+      }
+      const parsed = parseCsv(text);
+      const mapping = detectColumns(parsed);
+      if (!mapping && !parsed.some(row => row.filter(cell => cell.trim()).length >= 4)) {
+        toast.error("Choose a CSV with date, description, debit and credit columns.");
+        return;
+      }
+      setManual({});
+      setRows(parsed);
+      if (mapping) preview(parsed, mapping);
+    });
   };
 
   const applyManual = () => {
@@ -217,9 +250,14 @@ export function ImportWizard({
   const previousStep = useRef(step);
 
   useEffect(() => {
+    onSetupChange?.({ step, pending });
+  }, [onSetupChange, step, pending]);
+
+  useEffect(() => {
     if (previousStep.current !== step) {
       previousStep.current = step;
-      stepHeading.current?.focus();
+      stepHeading.current?.focus({ preventScroll: true });
+      stepHeading.current?.scrollIntoView({ block: "start", behavior: "instant" });
     }
   }, [step]);
 
@@ -231,8 +269,8 @@ export function ImportWizard({
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <nav aria-label="Import progress">
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-6">
+      {!onSetupChange && <nav aria-label="Import progress">
         <ol className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
           {([ ["upload", "Choose file"], ["mapping", "Map columns"], ["review", "Review"] ] as const).map(([key, label], index) => (
             <li key={key} aria-current={step === key ? "step" : undefined} className={step === key ? "font-semibold text-foreground" : "text-muted-foreground"}>
@@ -240,42 +278,57 @@ export function ImportWizard({
             </li>
           ))}
         </ol>
-      </nav>
-      <div key={step} ref={stepHeading} tabIndex={-1} role="region" aria-label={step === "upload" ? "Choose file" : step === "mapping" ? "Map columns" : "Review transactions"} className="space-y-6 outline-none motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
-      {step === "upload" && <Card>
-        <CardHeader>
+      </nav>}
+      <div key={step} ref={stepHeading} tabIndex={-1} role="region" aria-label={step === "upload" ? "Choose file" : step === "mapping" ? "Map columns" : "Review transactions"} className="scroll-mt-20 space-y-6 outline-none motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
+      {step === "upload" && <Card className={onSetupChange ? "gap-0 border-0 py-0 shadow-none" : undefined}>
+        {!onSetupChange && <CardHeader>
           <CardTitle>Import a bank statement</CardTitle>
           <CardDescription>
             Download your statement as CSV from net banking (Excel files: open
             and Save As CSV). It&apos;s read in your browser — only the
             transactions you import are saved.
           </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Label
-            htmlFor="statement"
-            className="flex w-fit cursor-pointer items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
-          >
-            <Upload className="size-4" />
-            {pending ? "Reading…" : "Choose CSV file"}
-          </Label>
-          <input
-            id="statement"
-            type="file"
-            accept=".csv,text/csv"
-            className="sr-only"
-            disabled={pending}
-            onChange={(e) => {
-              void onFile(e.target.files?.[0]);
-              e.target.value = "";
+        </CardHeader>}
+        <CardContent className={onSetupChange ? "space-y-3 px-0" : "space-y-4"}>
+          <label
+            onDragOver={event => {
+              event.preventDefault();
+              if (!pending) setDragging(true);
             }}
-          />
-          <div className="space-y-2 text-sm text-muted-foreground">
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              if (event.dataTransfer.files.length !== 1) {
+                toast.error("Drop one statement at a time.");
+                return;
+              }
+              onFile(event.dataTransfer.files[0]);
+            }}
+            data-dragging={dragging}
+            className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed text-center text-sm hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring data-[dragging=true]:border-primary data-[dragging=true]:bg-muted [&>*]:pointer-events-none ${compactUpload ? "p-2" : "flex-col p-5"}`}
+          >
+            <input
+              type="file"
+              accept=".csv,.tsv,text/csv"
+              aria-label="Choose CSV file"
+              className="sr-only"
+              disabled={pending}
+              onChange={(e) => {
+                onFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <Upload aria-hidden className="size-5 text-muted-foreground" />
+            <span className="font-medium">{compactUpload ? "Import another CSV" : pending ? "Working…" : "Drop or choose a bank statement"}</span>
+            {!compactUpload && <span className="text-xs text-muted-foreground">CSV · Up to 1,000 transactions<br />Review before importing</span>}
+          </label>
+          {!onSetupChange && <div className="space-y-2 text-sm text-muted-foreground">
             <p>Use a Date and Description column, plus separate Debit and Credit columns. Dates can be YYYY-MM-DD or DD/MM/YYYY; amounts must be positive, with the other amount column empty.</p>
             <p>Up to 1,000 transactions per file. You can map other column names after choosing a file.</p>
             <a href="/statement-template.csv" download className="inline-block underline underline-offset-4">Download sample CSV</a>
             <pre className="overflow-x-auto rounded-md border p-3 text-xs" aria-label="CSV format example">{"Date,Description,Debit,Credit\n2026-12-01,Groceries,250,\n2026-12-02,Salary,,30000"}</pre>
-          </div>
+          </div>}
           {receipt && (
             <div aria-live="polite" className="space-y-2 rounded-md border p-3">
               <p className="font-medium">{receipt.undoneAt ? "Last import undone" : "Last import completed"}</p>
@@ -284,7 +337,7 @@ export function ImportWizard({
               </p>
               {!receipt.undoneAt && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <Link href="/dashboard/transactions" className="text-sm underline">View transactions</Link>
+                  {!onSetupChange && <Link href="/dashboard/transactions" className="text-sm underline">View transactions</Link>}
                   <Button variant="outline" disabled={pending} onClick={() => startTransition(async () => {
                     try {
                       const result = await undoImport(receipt.batchId);
@@ -297,6 +350,36 @@ export function ImportWizard({
                 </div>
               )}
             </div>
+          )}
+          {receipt && suggestions.length > 0 && (
+            <section aria-label="Suggested monthly bills" className="grid gap-3 rounded-xl border p-3 text-sm">
+              <div className="space-y-1">
+                <h3 className="font-semibold">Possible monthly bills</h3>
+                <p className="text-xs text-muted-foreground">
+                  These payments repeated in consecutive months. Add a rule to automatically log future expenses when Telegram is connected. Undoing an import keeps any rules you add.
+                </p>
+              </div>
+              <div className="grid max-h-64 gap-3 overflow-y-auto">
+                {suggestions.map(bill => (
+                  <SuggestedBill
+                    key={bill.id}
+                    bill={bill}
+                    amount={money.format(bill.amount)}
+                    categoryName={categories.find(c => c.id === bill.categoryId)?.name}
+                    pending={pending}
+                    onAdd={(bucket) => startTransition(async () => {
+                      try {
+                        const result = await confirmMonthlyBill(receipt.batchId, bill.id, bucket);
+                        if (result.success) toast.success(`${bill.note} added to Recurring`);
+                        else toast.error(result.message);
+                      } catch {
+                        toast.error("Couldn’t confirm the rule. Check Recurring before retrying.");
+                      }
+                    })}
+                  />
+                ))}
+              </div>
+            </section>
           )}
         </CardContent>
       </Card>}
@@ -348,16 +431,16 @@ export function ImportWizard({
 
       {items && counts && (
         <Card>
-          <CardHeader className="flex-col items-start justify-between gap-4 space-y-0 sm:flex-row sm:items-center">
+          <CardHeader className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <CardTitle>Review</CardTitle>
               <CardDescription>
                 {counts.fresh} new · {counts.logged} already logged ·{" "}
-                {counts.unticked} credits, cash &amp; card bills (unticked)
+                {counts.unticked} left unchecked (credits, cash or card bills)
               </CardDescription>
               {untracked > 0 && (
                 <p className="text-sm text-amber-600">
-                  You logged {formatMoney(untracked)} as Untracked in this
+                  You logged {money.format(untracked)} as Untracked in this
                   period. If these rows are what it was, delete that entry
                   after importing so it isn&apos;t counted twice.
                 </p>
@@ -367,15 +450,15 @@ export function ImportWizard({
               <Button variant="outline" disabled={pending} onClick={() => {
                 if (rows && !detectColumns(rows)) setItems(null);
                 else startOver();
-              }}>{rows && !detectColumns(rows) ? "Back to columns" : "Choose another file"}</Button>
+              }}>{rows && !detectColumns(rows) ? "Back to columns" : onSetupChange ? "Cancel" : "Choose another file"}</Button>
               <Button onClick={onImport} disabled={pending || counts.selected === 0}>
                 {pending ? "Importing…" : `Import ${counts.selected}`}
               </Button>
             </div>
           </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
+          <CardContent className="min-w-0 max-sm:px-3">
+            <Table className="max-md:block">
+              <TableHeader className="max-md:sr-only">
                 <TableRow>
                   <TableHead className="w-10" />
                   <TableHead>Date</TableHead>
@@ -385,9 +468,9 @@ export function ImportWizard({
                   <TableHead />
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="max-md:block">
                 {items.map((it, i) => (
-                  <TableRow key={i} className={it.include ? "" : "opacity-60"}>
+                  <TableRow key={i} data-include={it.include} className="data-[include=false]:opacity-60 max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-center max-md:py-2 max-md:[&>td]:p-1">
                     <TableCell>
                       <Checkbox
                         checked={it.include}
@@ -396,7 +479,7 @@ export function ImportWizard({
                       />
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{it.txn.date}</TableCell>
-                    <TableCell className="min-w-44">
+                    <TableCell className="max-md:col-span-3 max-md:row-start-2 md:min-w-44">
                       <Input
                         aria-label={`Payee ${i + 1}`}
                         className="h-9"
@@ -410,9 +493,9 @@ export function ImportWizard({
                       className={`text-right tabular-nums ${it.txn.kind === "CREDIT" ? "text-emerald-600" : ""}`}
                     >
                       {it.txn.kind === "CREDIT" ? "+" : ""}
-                      {formatMoney(it.txn.amount)}
+                      {money.format(it.txn.amount)}
                     </TableCell>
-                    <TableCell className="min-w-48">
+                    <TableCell className="max-md:col-span-3 md:min-w-48">
                       {it.txn.kind === "DEBIT" ? (
                         <CategoryCombobox
                           categories={categories}
@@ -438,7 +521,7 @@ export function ImportWizard({
                         </Select>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-md:col-span-3 max-md:empty:hidden">
                       {it.duplicate ? (
                         <Badge variant="secondary">Already logged?</Badge>
                       ) : it.txn.cash ? (
@@ -456,6 +539,65 @@ export function ImportWizard({
           </CardContent>
         </Card>
       )}
+      </div>
+    </div>
+  );
+}
+
+function SuggestedBill({
+  bill,
+  amount,
+  categoryName,
+  pending,
+  onAdd,
+}: {
+  bill: MonthlyBill;
+  amount: string;
+  categoryName?: string;
+  pending: boolean;
+  onAdd: (bucket: MonthlyBill["bucket"]) => void;
+}) {
+  const [bucket, setBucket] = useState(bill.bucket);
+  return (
+    <div className="grid min-w-0 gap-2 border-t pt-3">
+      <div className="flex items-baseline justify-between gap-2 font-medium">
+        <span className="break-all">{bill.note}</span>
+        <span data-money>{amount}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {bill.isMonthEnd ? "Last day" : `Day ${bill.dayOfMonth}`} of each month
+      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {bill.categoryId ? (
+          <span className="text-xs">
+            {BUCKET_META[bucket].label} · {categoryName}
+          </span>
+        ) : (
+          <Select
+            disabled={pending}
+            value={bucket}
+            onValueChange={(value) => setBucket(value as typeof bucket)}
+          >
+            <SelectTrigger aria-label={`Bucket for ${bill.note}`} size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {BUCKETS.map((b) => (
+                <SelectItem value={b} key={b}>
+                  {BUCKET_META[b].label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Button
+          size="sm"
+          disabled={pending}
+          aria-label={`Add monthly rule for ${bill.note}`}
+          onClick={() => onAdd(bucket)}
+        >
+          Add rule
+        </Button>
       </div>
     </div>
   );

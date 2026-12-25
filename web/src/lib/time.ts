@@ -22,6 +22,16 @@
 
 export const DEFAULT_TZ = "Asia/Kolkata";
 
+// A valid IANA timezone id — Intl throws RangeError on an unknown zone.
+export function isValidTimezone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export interface ZonedParts {

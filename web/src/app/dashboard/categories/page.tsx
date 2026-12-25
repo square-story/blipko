@@ -137,9 +137,8 @@ export default function CategoriesPage() {
         <CategoriesTabs />
         <div className="space-y-1">
           <p className="text-sm text-muted-foreground">
-            Your spending split into 50/30/20 buckets. Each bucket is your
-            budget this cycle; a category limit is an optional cap the bot warns
-            you about.
+            Your plan divides spending into needs, wants and savings. Set a
+            category limit if you want the bot to warn you about overspending.
           </p>
           {overview?.periodLabel && (
             <p className="text-xs text-muted-foreground">

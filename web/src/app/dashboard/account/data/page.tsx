@@ -22,7 +22,7 @@ export default async function Page() {
       <div className="mx-auto max-w-4xl space-y-6">
         <SettingsNav current="Data" />
         <section id="import" aria-label="Import bank statement" className="scroll-mt-20">
-          <ImportWizard categories={categories} incomeCategories={incomeCategories} initialReceipt={receipt} />
+          <ImportWizard currency={settings.currency} categories={categories} incomeCategories={incomeCategories} initialReceipt={receipt} />
         </section>
         <TransactionExport timezone={settings.timezone} revision={JSON.stringify(receipt)} />
         <Card>

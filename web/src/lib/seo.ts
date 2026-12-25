@@ -197,8 +197,8 @@ export function generateWebApplicationSchema() {
       priceCurrency: "INR",
     },
     screenshot: [
-      `${siteConfig.url}/screenshot03.png`,
-      `${siteConfig.url}/blipko.dashboard.category.section.png`,
+      `${siteConfig.url}/screenshots/dashboard-light.webp`,
+      `${siteConfig.url}/screenshots/categories-light.webp`,
     ],
   };
 }
@@ -319,8 +319,8 @@ export function generateSoftwareApplicationSchema() {
     url: siteConfig.url,
     description: siteConfig.description,
     screenshot: [
-      `${siteConfig.url}/screenshot03.png`,
-      `${siteConfig.url}/blipko.dashboard.category.section.png`,
+      `${siteConfig.url}/screenshots/dashboard-light.webp`,
+      `${siteConfig.url}/screenshots/categories-light.webp`,
     ],
     image: `${siteConfig.url}/opengraph-image.png`,
     author: {

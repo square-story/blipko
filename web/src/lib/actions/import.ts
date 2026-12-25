@@ -1,5 +1,7 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
+import { findMonthlyBills, type MonthlyBill } from "@/lib/import/monthly-bills";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -196,6 +198,7 @@ export interface ImportReceiptView {
   batchId: string;
   expenses: number;
   income: number;
+  suggestions?: MonthlyBill[];
   undoneAt: Date | null;
 }
 
@@ -206,14 +209,148 @@ const receiptFields = {
   undoneAt: true,
 } as const;
 
+async function billSuggestions(
+  db: Prisma.TransactionClient,
+  user: { id: string; tz: string },
+  batchId: string,
+) {
+  const where = {
+    userId: user.id,
+    isDeleted: false,
+    source: "IMPORT" as const,
+  };
+  const latest = await db.expense.findFirst({
+    where: { ...where, batchId },
+    orderBy: { date: "desc" },
+    select: { date: true },
+  });
+  if (!latest) return [];
+
+  // Include adjacent statements so separate one-month uploads work too.
+  const today = importDate(zonedYmd(new Date(), user.tz), user.tz);
+  const [expenses, rules] = await Promise.all([
+    db.expense.findMany({
+      where: {
+        ...where,
+        date: {
+          gte: new Date(latest.date.getTime() - 100 * DAY_MS),
+          lte: today,
+        },
+      },
+      select: {
+        id: true,
+        date: true,
+        amount: true,
+        batchId: true,
+        bucket: true,
+        categoryId: true,
+        note: true,
+      },
+      orderBy: { date: "desc" },
+      take: 4000,
+    }),
+    db.recurringRule.findMany({
+      where: {
+        userId: user.id,
+        kind: "EXPENSE",
+        isActive: true,
+        frequency: "MONTHLY",
+      },
+      select: { note: true, amount: true },
+    }),
+  ]);
+  return findMonthlyBills(
+    expenses.map((e) => ({
+      ...e,
+      amount: Number(e.amount),
+      date: zonedYmd(e.date, user.tz),
+    })),
+    batchId,
+    rules.map((r) => ({ note: r.note, amount: Number(r.amount) })),
+  );
+}
+
 export async function getLatestImportReceipt(): Promise<ImportReceiptView | null> {
   const user = await sessionUser();
   if (!user) return null;
-  return prisma.importReceipt.findFirst({
+  const receipt = await prisma.importReceipt.findFirst({
     where: { userId: user.id },
     orderBy: [{ createdAt: "desc" }, { batchId: "desc" }],
     select: receiptFields,
   });
+  if (!receipt || receipt.undoneAt || !receipt.expenses) return receipt;
+  return {
+    ...receipt,
+    suggestions: await billSuggestions(prisma, user, receipt.batchId),
+  };
+}
+
+export async function confirmMonthlyBill(
+  batchId: string,
+  expenseId: string,
+  bucket: MonthlyBill["bucket"],
+): Promise<Result<object>> {
+  const user = await sessionUser();
+  if (!user) return { success: false, message: "Unauthorized" };
+  if (
+    !z.enum(["NEEDS", "WANTS", "SAVINGS"]).safeParse(bucket).success ||
+    !z.uuid().safeParse(batchId).success ||
+    !z.string().min(1).max(50).safeParse(expenseId).success
+  )
+    return { success: false, message: "Invalid suggestion" };
+
+  // Recompute from this user's live imports inside the write transaction.
+  // Concurrent clicks cannot both create a rule for the same payments.
+  const saved = await prisma.$transaction(
+    async (tx) => {
+      const receipt = await tx.importReceipt.findUnique({
+        where: { userId_batchId: { userId: user.id, batchId } },
+        select: { undoneAt: true },
+      });
+      if (!receipt || receipt.undoneAt) return false;
+      const suggestions = await billSuggestions(tx, user, batchId);
+      const bill = suggestions.find((b) => b.id === expenseId);
+      if (!bill) return false;
+      const today = zonedYmd(new Date(), user.tz);
+      const month = today.slice(0, 7);
+      // The bot catches up missed days. Never backfill this month's bill if
+      // imported already or if its due date has passed.
+      const monthEnd = new Date(
+        Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0),
+      ).getUTCDate();
+      const dueDay = bill.isMonthEnd
+        ? monthEnd
+        : Math.min(monthEnd, bill.dayOfMonth);
+      await tx.recurringRule.create({
+        data: {
+          userId: user.id,
+          kind: "EXPENSE",
+          frequency: "MONTHLY",
+          amount: bill.amount,
+          note: bill.note,
+          bucket: bill.categoryId ? bill.bucket : bucket,
+          categoryId: bill.categoryId,
+          dayOfMonth: bill.dayOfMonth,
+          isMonthEnd: bill.isMonthEnd,
+          lastPostedKey:
+            bill.lastMonth === month || Number(today.slice(8)) >= dueDay
+              ? month
+              : null,
+        },
+      });
+      return true;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+  if (!saved)
+    return {
+      success: false,
+      message: "This suggestion has changed. Refresh to review your bills.",
+    };
+  revalidatePath("/dashboard/recurring");
+  revalidatePath("/dashboard/account/data");
+  revalidatePath("/dashboard");
+  return { success: true };
 }
 
 export async function commitImport(

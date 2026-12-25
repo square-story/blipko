@@ -93,7 +93,7 @@ export function BoxFormModal({ box, categories, onSaved, trigger }: BoxFormModal
           </ResponsiveModalTitle>
           <ResponsiveModalDescription>
             A box is an isolated pot — a savings goal or a shared fund. It never
-            resets and stays out of your monthly 50/30/20 budget.
+            resets and stays out of your monthly budget.
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
         <Form {...form}>

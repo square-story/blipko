@@ -241,7 +241,7 @@ function CategoryCreateDialog({
         <DialogHeader>
           <DialogTitle>New category</DialogTitle>
           <DialogDescription>
-            Add a category and its 50/30/20 bucket.
+            Add a category and its budget bucket.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">

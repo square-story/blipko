@@ -244,7 +244,7 @@ function BudgetRow({ initial }: { initial: BudgetSettings }) {
                 setCommitted(d);
                 setOpen(false);
                 toast.signature("Budget saved", {
-                    description: "Your 50/30/20 split is updated",
+                    description: "Your budget split is updated",
                 });
             } else {
                 toast.error(res.message ?? "Failed to save");
@@ -270,7 +270,7 @@ function BudgetRow({ initial }: { initial: BudgetSettings }) {
                 open={open}
                 onOpenChange={setOpen}
                 title="Budget"
-                description="Set your income, cycle day, and 50/30/20 split."
+                description="Set your income, cycle day, and budget split."
                 canSave={canSave}
                 saving={saving}
                 onSave={save}
