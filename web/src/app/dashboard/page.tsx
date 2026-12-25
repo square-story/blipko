@@ -181,7 +181,7 @@ async function OverviewSection({
                     <Stat>
                         <StatLabel>{anchor ? "Tracked Balance" : "Balance This Cycle"}</StatLabel>
                         <StatValue className={balance < 0 ? "text-destructive" : undefined}>
-                            <AnimatedNumber value={balance} format={currencyFormat} />
+                            <span data-money aria-label={new Intl.NumberFormat(locale, currencyFormat).format(balance)}><AnimatedNumber value={balance} locales={locale} format={currencyFormat} /></span>
                         </StatValue>
                         <StatDescription>
                             {anchor ? <>

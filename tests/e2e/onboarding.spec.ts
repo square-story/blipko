@@ -211,6 +211,7 @@ test("sample spending stays local, goals persist and monthly bills require appro
       ).toBe(true);
     const income = dialog.getByLabel("Monthly take-home income");
     await income.fill("50000");
+    await dialog.getByLabel(/Current bank balance/).fill("10000.25");
     await button("explore a sample dashboard").click();
     await dialog.getByRole("button", { name: /^Needs/ }).click();
     await expect(dialog.getByText("Rent")).toBeVisible();
@@ -292,6 +293,10 @@ test("sample spending stays local, goals persist and monthly bills require appro
     });
     await button("Go to dashboard").click();
     await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("Tracked Balance")).toBeVisible();
+    await expect(page.getByLabel("₹9,925.25", { exact: true })).toBeVisible();
+    expect(await db.income.count({ where })).toBe(0);
     await page.goto("/dashboard/account/data");
     // Let the account page finish its initial server action before removing the session.
     await expect(
