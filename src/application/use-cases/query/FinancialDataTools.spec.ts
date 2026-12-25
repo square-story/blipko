@@ -186,6 +186,29 @@ describe("FinancialDataTools", () => {
   });
 
   describe("checkAffordability", () => {
+    it("reserves upcoming bills without reporting them as paid", async () => {
+      recurringRuleRepository.findByUserId.mockResolvedValue([
+        {
+          kind: "EXPENSE",
+          bucket: "WANTS",
+          dayOfMonth: 15,
+          amount: 8500,
+          isActive: true,
+        },
+      ]);
+      const res = await tools.checkAffordability("u1", 1000, "WANTS");
+      expect(res).toMatchObject({
+        verdict: "NO",
+        reservedForBills: "₹8,500",
+        remainingBefore: "₹500",
+      });
+      const status = await tools.getPeriodStatus("u1");
+      expect(status.buckets.find((b) => b.bucket === "WANTS")).toMatchObject({
+        spent: "₹6,000",
+        remaining: "₹500",
+        safeDaily: "₹23",
+      });
+    });
     // WANTS: 15000 budget − 6000 spent = 9000 remaining.
     it("returns YES with a decided verdict, not raw operands", async () => {
       const res = await tools.checkAffordability("u1", 1000, "WANTS");

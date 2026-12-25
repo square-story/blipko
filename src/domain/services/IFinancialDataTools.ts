@@ -35,6 +35,7 @@ export type BucketBudgetStatus =
   | "OVER";
 
 export interface BucketStatus {
+  reservedForBills?: string;
   bucket: Bucket;
   budget: string;
   spent: string;
@@ -165,6 +166,7 @@ export interface CycleComparison {
 }
 
 export interface Affordability {
+  reservedForBills?: string;
   amount: string;
   bucket: Bucket;
   verdict: "YES" | "TIGHT" | "NO";

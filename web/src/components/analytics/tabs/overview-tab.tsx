@@ -87,7 +87,7 @@ export async function OverviewTab({ range }: { range: number }) {
           <StatDescription>
             {wholeBudget.budget === null
               ? "set an income to see this"
-              : `for ${current.remainingDays} more ${current.remainingDays === 1 ? "day" : "days"}`}
+              : wholeBudget.reserved > 0 ? <span data-money>{money(wholeBudget.reserved)} reserved for bills</span> : `for ${current.remainingDays} more ${current.remainingDays === 1 ? "day" : "days"}`}
           </StatDescription>
         </Stat>
       </div>

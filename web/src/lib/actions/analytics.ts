@@ -1,5 +1,6 @@
 "use server";
 
+import { upcomingBills } from "@/lib/upcoming-bills";
 import { cache } from "react";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -229,7 +230,7 @@ export interface OverviewAnalytics {
     net: number;
     savingsRatePct: number | null;
   };
-  wholeBudget: CyclePacing;
+  wholeBudget: CyclePacing & { reserved: number };
   byBucket: BucketPacing[];
   burnDown: BurnDownRow[];
   bucketTrend: BucketTrendRow[];
@@ -267,39 +268,43 @@ export async function getOverviewAnalytics(
   const current = windows[windows.length - 1]!;
   const { gte, lt } = span(windows);
 
-  const [expenses, incomeAgg, carryAgg, categoryGroups] = await Promise.all([
-    prisma.expense.findMany({
-      where: { userId: ctx.userId, isDeleted: false, date: { gte, lt } },
-      select: { amount: true, date: true, bucket: true },
-    }),
-    prisma.income.aggregate({
-      _sum: { amount: true },
-      where: {
-        userId: ctx.userId,
-        isDeleted: false,
-        date: { gte: current.start, lt: current.end },
-        ...EARNED_ONLY,
-      },
-    }),
-    prisma.income.aggregate({
-      _sum: { amount: true },
-      where: {
-        userId: ctx.userId,
-        isDeleted: false,
-        date: { gte: current.start, lt: current.end },
-        ...CARRY_ONLY,
-      },
-    }),
-    prisma.expense.groupBy({
-      by: ["categoryId"],
-      _sum: { amount: true },
-      where: {
-        userId: ctx.userId,
-        isDeleted: false,
-        date: { gte: current.start, lt: current.end },
-      },
-    }),
-  ]);
+  const [rules, expenses, incomeAgg, carryAgg, categoryGroups] =
+    await Promise.all([
+      prisma.recurringRule.findMany({
+        where: { userId: ctx.userId, kind: "EXPENSE", isActive: true },
+      }),
+      prisma.expense.findMany({
+        where: { userId: ctx.userId, isDeleted: false, date: { gte, lt } },
+        select: { amount: true, date: true, bucket: true },
+      }),
+      prisma.income.aggregate({
+        _sum: { amount: true },
+        where: {
+          userId: ctx.userId,
+          isDeleted: false,
+          date: { gte: current.start, lt: current.end },
+          ...EARNED_ONLY,
+        },
+      }),
+      prisma.income.aggregate({
+        _sum: { amount: true },
+        where: {
+          userId: ctx.userId,
+          isDeleted: false,
+          date: { gte: current.start, lt: current.end },
+          ...CARRY_ONLY,
+        },
+      }),
+      prisma.expense.groupBy({
+        by: ["categoryId"],
+        _sum: { amount: true },
+        where: {
+          userId: ctx.userId,
+          isDeleted: false,
+          date: { gte: current.start, lt: current.end },
+        },
+      }),
+    ]);
 
   const indexOf = cycleIndexer(windows);
 
@@ -357,20 +362,27 @@ export async function getOverviewAnalytics(
   );
   const budget = monthlyIncome > 0 ? monthlyIncome : null;
 
+  const reserved = upcomingBills(rules, new Date(), current.end, ctx.timezone);
+  const totalReserved = reserved.NEEDS + reserved.WANTS + reserved.SAVINGS;
   const wholePacing = categoryPacing({
+    reserved: totalReserved,
     spent: spend,
     limit: budget,
     day,
     daysInPeriod,
     remainingDays,
   });
-  const wholeBudget = toCyclePacing(spend, budget, wholePacing);
+  const wholeBudget = {
+    ...toCyclePacing(spend, budget, wholePacing),
+    reserved: totalReserved,
+  };
 
   const byBucket: BucketPacing[] = BUCKETS.map((bucket) => {
     const spent = perCycle[perCycle.length - 1]![bucket];
     const limit =
       budget === null ? null : bucketBudget(budget, ctx.split, bucket);
     const pacing = categoryPacing({
+      reserved: reserved[bucket],
       spent,
       limit,
       day,

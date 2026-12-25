@@ -14,6 +14,30 @@ export interface CalendarDate {
   day: number;
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+const ymd = (d: Date) =>
+  `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+// Key of the occurrence due in this scheduling period, or null before it is due.
+// Weekly keys use the most recent selected weekday, allowing missed-day catch-up.
+export function recurringOccurrenceKey(
+  rule: RecurringSchedule,
+  date: CalendarDate,
+): string | null {
+  const { year, month, day } = date;
+  if (rule.frequency === "WEEKLY") {
+    if (rule.dayOfWeek == null) return null;
+    const today = new Date(Date.UTC(year, month - 1, day));
+    today.setUTCDate(day - ((today.getUTCDay() - rule.dayOfWeek + 7) % 7));
+    return `W:${ymd(today)}`;
+  }
+  const dueMonth = rule.frequency === "YEARLY" ? rule.monthOfYear : month;
+  if (dueMonth == null) return null;
+  const lastDay = new Date(Date.UTC(year, dueMonth, 0)).getUTCDate();
+  const dueDay = rule.isMonthEnd ? lastDay : Math.min(rule.dayOfMonth, lastDay);
+  if (month < dueMonth || (month === dueMonth && day < dueDay)) return null;
+  return rule.frequency === "YEARLY" ? `Y:${year}` : `${year}-${pad(month)}`;
+}
 export function recurringOnDate(
   rule: RecurringSchedule,
   date: CalendarDate,
