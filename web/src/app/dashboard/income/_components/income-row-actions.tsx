@@ -13,11 +13,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
-  deleteIncome,
   type IncomeData,
   type IncomeCategoryOption,
 } from "@/lib/actions/income";
-import { toast } from "@/lib/toast";
+import { removeWithUndo } from "../../transactions/remove-with-undo";
 import { EditIncomeModal } from "./edit-income-modal";
 import { MoveToBoxModal } from "@/app/dashboard/_components/move-to-box-modal";
 
@@ -38,21 +37,16 @@ export function IncomeRowActions({
 
   const onDelete = () => {
     startTransition(async () => {
-      const res = await deleteIncome([income.id]);
-      if (!res.success) {
-        toast.error(res.message ?? "Failed to delete income");
-        return;
-      }
-      toast.success("Income deleted");
-      router.refresh();
+      await removeWithUndo([{id: income.id, type: "income"}], () => router.refresh());
     });
   };
 
   return (
     <>
+      <Button variant="ghost" size="sm" className="h-10" onClick={() => setEditOpen(true)}>Edit</Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-8 w-8">
+          <Button variant="ghost" size="icon" className="size-10">
             <MoreHorizontal className="h-4 w-4" />
             <span className="sr-only">Open menu</span>
           </Button>

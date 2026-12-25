@@ -434,13 +434,11 @@ test("Settings exports the mixed ledger on the account’s local date and import
         Number(row[3]) === 275,
     ),
   ).toBe(true);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "export.csv",
-      mimeType: "text/csv",
-      buffer: all.bytes,
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "export.csv",
+    mimeType: "text/csv",
+    buffer: all.bytes,
+  });
   await expect(page.getByText("Already logged?", { exact: true })).toHaveCount(
     all.rows.length - 1,
   );
@@ -502,4 +500,35 @@ test("mixed ledger pages stay stable across tied dates on mobile", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("correct and restore an individual transaction", async ({ page }) => {
+  const entry = await db.expense.create({
+    data: {
+      userId,
+      amount: 42,
+      bucket: "NEEDS",
+      rawText: "UndoFixture",
+      note: "UndoFixture",
+      confidence: 1,
+    },
+  });
+  await page.goto("/dashboard/transactions?search=UndoFixture");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Category", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(page.getByText("UndoFixture", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("UndoFixture", { exact: true })).toBeVisible();
+  expect(
+    (await db.expense.findUniqueOrThrow({ where: { id: entry.id } })).isDeleted,
+  ).toBe(false);
 });
