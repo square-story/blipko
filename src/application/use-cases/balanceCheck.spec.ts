@@ -33,6 +33,8 @@ describe("parseBalanceText", () => {
     ["my balance is 12400", 12400],
     ["bank balance: 12400", 12400],
     ["bal 500", 500],
+    ["balance 0", 0],
+    ["balance 100.25", 100.25],
     ["Balance 9000", 9000],
     ["balance 12,400/-", 12400],
   ])("reads %s", (text, amount) => {

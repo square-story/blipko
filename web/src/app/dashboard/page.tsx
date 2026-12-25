@@ -60,7 +60,7 @@ async function OverviewSection({
         currency,
         buckets,
         totalSpent,
-        balance,
+        balance, anchor, balanceTimezone,
         cycleFrom,
         cycleTo,
         recentExpenses,
@@ -179,13 +179,17 @@ async function OverviewSection({
                     style={{ animationDelay: "80ms" }}
                 >
                     <Stat>
-                        <StatLabel>Balance This Cycle</StatLabel>
+                        <StatLabel>{anchor ? "Tracked Balance" : "Balance This Cycle"}</StatLabel>
                         <StatValue className={balance < 0 ? "text-destructive" : undefined}>
                             <AnimatedNumber value={balance} format={currencyFormat} />
                         </StatValue>
                         <StatDescription>
-                            <span data-money>{formatMoney(incomeThisMonth, currency)}</span> in −{" "}
-                            <span data-money>{formatMoney(totalSpent, currency)}</span> out
+                            {anchor ? <>
+                                From <span data-money>{new Intl.NumberFormat(locale, currencyFormat).format(anchor.amount)}</span> on {anchor.at.toLocaleDateString(locale, {timeZone:balanceTimezone,day:"numeric",month:"short"})} · Check with /balance
+                            </> : <>
+                                <span data-money>{formatMoney(incomeThisMonth, currency)}</span> in −{" "}
+                                <span data-money>{formatMoney(totalSpent, currency)}</span> out
+                            </>}
                         </StatDescription>
                         <StatIndicator color={balance < 0 ? "error" : "success"}>
                             <Scale className="h-4 w-4" />

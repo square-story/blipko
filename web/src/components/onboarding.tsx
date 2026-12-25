@@ -69,6 +69,7 @@ export default function Onboarding({
   const [open, setOpen] = useState(true);
 
   // Step 1
+  const [opening, setOpening] = useState("");
   const [income, setIncome] = useState("");
   const [currency, setCurrency] = useState(initialCurrency);
   const [demo, setDemo] = useState(false);
@@ -104,7 +105,8 @@ export default function Onboarding({
       Number(target) > 0 &&
       Number(target) <= 1_000_000_000 &&
       /^\d*(\.\d{0,2})?$/.test(target));
-  const ready = incomeValid && goalValid;
+  const openingValid = opening === "" || (/^\d+(\.\d{1,2})?$/.test(opening) && Number(opening) <= 1_000_000_000);
+  const ready = incomeValid && goalValid && openingValid;
   const locale = localeForCurrency(currency);
 
   const selectedCount = (leaves: { name: string }[]) =>
@@ -154,6 +156,7 @@ export default function Onboarding({
     try {
       const res = await submitOnboarding({
         monthlyIncome: incomeNum,
+        openingBalance: opening === "" ? undefined : Number(opening),
         plan: plan.id,
         goal: goal ? { name, targetAmount: Number(target) } : undefined,
         currency,
@@ -241,8 +244,10 @@ export default function Onboarding({
                       .
                     </DialogDescription>
                   </DialogHeader>
+                  <label htmlFor="setup-income" className="text-sm font-medium">Expected monthly income</label>
                   <div className="flex gap-2">
                     <Input
+                      id="setup-income"
                       aria-label="Monthly take-home income"
                       disabled={saving}
                       autoFocus
@@ -297,6 +302,15 @@ export default function Onboarding({
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="opening" className="text-sm font-medium">Current bank balance ({currency}) · optional</label>
+                    <Input id="opening" inputMode="decimal" placeholder="0.00" value={opening} disabled={saving}
+                      aria-invalid={!openingValid} aria-describedby="opening-note"
+                      onChange={e => setOpening(e.target.value)} />
+                    <p id="opening-note" className="text-xs text-muted-foreground">
+                      {openingValid ? "Enter what you have now. Only later transactions change this balance. It won’t increase your income or budget." : "Enter 0 to 1,000,000,000 with up to two decimal places."}
+                    </p>
                   </div>
                   {incomeValid && (
                     <div className="space-y-3 rounded-xl bg-muted/60 p-3 text-sm">
