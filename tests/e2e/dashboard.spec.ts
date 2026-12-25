@@ -434,13 +434,11 @@ test("Settings exports the mixed ledger on the account’s local date and import
         Number(row[3]) === 275,
     ),
   ).toBe(true);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "export.csv",
-      mimeType: "text/csv",
-      buffer: all.bytes,
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "export.csv",
+    mimeType: "text/csv",
+    buffer: all.bytes,
+  });
   await expect(page.getByText("Already logged?", { exact: true })).toHaveCount(
     all.rows.length - 1,
   );
@@ -486,6 +484,9 @@ test("mixed ledger pages stay stable across tied dates on mobile", async ({
   await page.goto(
     "/dashboard/transactions?search=Pagination+fixture&perPage=10",
   );
+  await expect(
+    page.getByRole("list", { name: "Transactions", exact: true }),
+  ).toBeVisible();
   const visibleNotes = page.getByText(/^Pagination fixture \d+$/);
   await expect(visibleNotes.first()).toBeVisible();
   const first = await visibleNotes.allTextContents();
