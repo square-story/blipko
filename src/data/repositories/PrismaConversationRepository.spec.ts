@@ -89,6 +89,10 @@ describe("PrismaConversationRepository", () => {
     ]);
 
     const turns = await repo.getRecent("u1", 6);
+    const cutoff = findMany.mock.calls[0]![0].where.createdAt.gt;
+    expect(Math.abs(Date.now() - cutoff.getTime() - 7 * 86400000)).toBeLessThan(
+      1000,
+    );
     expect(findMany.mock.calls[0]![0].orderBy).toEqual({ seq: "desc" });
     expect(turns.map((t) => t.content)).toEqual(["a", "b"]);
     expect(turns[1]!.entityRefs).toEqual({ expenseId: "e1" });

@@ -5,11 +5,10 @@ import { SendBudgetNudgesUseCase } from "../../application/use-cases/SendBudgetN
 import { PostRecurringChargesUseCase } from "../../application/use-cases/PostRecurringCharges";
 import { SendCycleReportUseCase } from "../../application/use-cases/SendCycleReport";
 import { SendBoxTargetAlertsUseCase } from "../../application/use-cases/SendBoxTargetAlerts";
-import { zonedParts } from "../../utils/time";
+import { chatCutoff } from "../../utils/chatRetention";
 import { logger } from "../../utils/logger";
 
 const log = logger.child({ component: "cron" });
-const PRUNE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Runs the scheduled jobs, driven by the GitHub Actions cron
 // (.github/workflows/cron.yml) hitting POST /api/cron/tick with the shared
@@ -49,7 +48,8 @@ export class CronController {
         typeof req.query.only === "string" ? req.query.only : undefined;
       const wants = (name: string) => !only || only === name;
 
-      const data: Record<string, unknown> = {};
+      // Expire history on every tick, even if a later scheduled job fails.
+      const data: Record<string, unknown> = { pruned: await this.prune() };
       if (wants("recurring")) {
         data.recurring = await this.postRecurringCharges.execute(now, force);
       }
@@ -64,12 +64,6 @@ export class CronController {
         data.boxes = await this.sendBoxTargetAlerts.execute();
       }
 
-      // Weekly prune of stale rows (Sunday 00:00 UTC), or on force.
-      const utc = zonedParts(now, "UTC");
-      if (force || (utc.weekday === "Sun" && utc.hour === 0)) {
-        data.pruned = await this.prune();
-      }
-
       log.info("Cron tick complete", { force, only: only ?? "all", ...data });
       res.status(200).json({ success: true, data });
     } catch (err) {
@@ -78,9 +72,9 @@ export class CronController {
   }
 
   private async prune(): Promise<{ conversations: number; processed: number }> {
-    const cutoff = new Date(Date.now() - PRUNE_WINDOW_MS);
+    const cutoff = chatCutoff();
     const conv = await this.prisma.conversationMessage.deleteMany({
-      where: { createdAt: { lt: cutoff } },
+      where: { createdAt: { lte: cutoff } },
     });
     const proc = await this.prisma.processedMessage.deleteMany({
       where: { processedAt: { lt: cutoff } },
