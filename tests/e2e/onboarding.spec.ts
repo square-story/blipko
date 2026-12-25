@@ -335,7 +335,15 @@ test("finishing the extras dialog still works when Telegram completed setup firs
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/dashboard");
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Monthly take-home income").fill("50000");
+    await dialog
+      .getByRole("button", { name: /don’t have a fixed income/ })
+      .click();
+    await expect(dialog.getByLabel("Monthly take-home income")).toHaveValue(
+      "0",
+    );
+    await expect(
+      dialog.getByText(/budget grows as you log earnings/),
+    ).toBeVisible();
     await dialog.getByRole("button", { name: "Quick setup" }).click();
     await dialog.getByRole("button", { name: "Connect Telegram" }).click();
     await expect(
@@ -349,6 +357,8 @@ test("finishing the extras dialog still works when Telegram completed setup firs
       sessionToken,
     );
     expect(linked?.hasOnboarded).toBe(true);
+    expect(Number(linked?.monthlyIncome)).toBe(0);
+    expect(await db.income.count({ where: { userId: user.id } })).toBe(0);
     await expect(dialog.getByText("Telegram connected")).toBeVisible({
       timeout: 10000,
     });
