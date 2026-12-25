@@ -12,13 +12,14 @@ import {
 import { toast } from "@/lib/toast";
 import { IncomeData, deleteIncome } from "@/lib/actions/income";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { formatMoney } from "@/lib/budget";
+import { useMoney } from "@/components/account-money";
 
 interface IncomeTableFloatingBarProps {
   table: Table<IncomeData>;
 }
 
 export function IncomeTableFloatingBar({ table }: IncomeTableFloatingBarProps) {
+  const formatMoney = useMoney();
   const [isPending, startTransition] = React.useTransition();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
 

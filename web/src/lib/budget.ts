@@ -136,12 +136,13 @@ export function pctSpent(spent: number, budget: number): number {
 export function formatMoney(
   amount: number,
   currency: string = "INR",
-  locale: string = "en-IN",
+  locale: string = localeForCurrency(currency),
 ): string {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(amount);
 }
 

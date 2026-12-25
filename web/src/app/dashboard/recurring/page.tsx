@@ -27,9 +27,11 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RecurringFormModal } from "./_components/recurring-form-modal";
 import { toast } from "@/lib/toast";
 import { recurringScheduleLabel } from "@/lib/recurring-schedule";
+import { useMoney } from "@/components/account-money";
 import { BUCKET_META } from "@/lib/budget";
 
 export default function RecurringPage() {
+  const money = useMoney();
   const [rules, setRules] = useState<RecurringRuleView[]>([]);
   const [categories, setCategories] = useState<CategoryStat[]>([]);
   const [boxes, setBoxes] = useState<BoxView[]>([]);
@@ -139,7 +141,7 @@ export default function RecurringPage() {
                         className="font-medium text-emerald-600 dark:text-emerald-500"
                         data-money
                       >
-                        +₹{r.amount.toLocaleString("en-IN")}
+                        +{money(r.amount)}
                       </span>
                       <div className="flex items-center gap-1">
                         <RecurringFormModal
@@ -230,7 +232,7 @@ export default function RecurringPage() {
                     </div>
                     <div className="flex items-center gap-4 shrink-0">
                       <span className="font-medium text-foreground" data-money>
-                        ₹{r.amount.toLocaleString("en-IN")}
+                        {money(r.amount)}
                       </span>
                       <div className="flex items-center gap-1">
                         <RecurringFormModal
@@ -313,7 +315,7 @@ export default function RecurringPage() {
                         className="font-medium text-emerald-600 dark:text-emerald-500"
                         data-money
                       >
-                        +₹{r.amount.toLocaleString("en-IN")}
+                        +{money(r.amount)}
                       </span>
                       <div className="flex items-center gap-1">
                         <RecurringFormModal

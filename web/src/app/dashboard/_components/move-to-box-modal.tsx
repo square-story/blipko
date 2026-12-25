@@ -29,7 +29,7 @@ import {
   trackIncomeInBox,
   type BoxView,
 } from "@/lib/actions/boxes";
-import { formatMoney } from "@/lib/budget";
+import { useMoney } from "@/components/account-money";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 
@@ -52,6 +52,7 @@ export function MoveToBoxModal({
   open,
   onOpenChange,
 }: MoveToBoxModalProps) {
+  const formatMoney = useMoney();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [boxes, setBoxes] = useState<BoxView[] | null>(null);

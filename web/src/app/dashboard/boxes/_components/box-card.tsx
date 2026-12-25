@@ -15,7 +15,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { BudgetGauge } from "@/components/analytics/charts/budget-gauge";
 import { TONE, type Tone } from "@/lib/chart-palette";
 import { cn } from "@/lib/utils";
-import { formatMoney } from "@/lib/budget";
+import { useMoney } from "@/components/account-money";
 import {
   MoreVertical,
   Pencil,
@@ -35,7 +35,7 @@ import { BoxFormModal } from "./box-form-modal";
 import { BoxEntryModal } from "./box-entry-modal";
 import { toast } from "@/lib/toast";
 
-const money = (n: number) => formatMoney(n);
+
 
 interface BoxCardProps {
   box: BoxView;
@@ -44,6 +44,7 @@ interface BoxCardProps {
 }
 
 export function BoxCard({ box, categories, onChanged }: BoxCardProps) {
+  const money = useMoney();
   const [, startTransition] = useTransition();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const hasTarget = box.targetAmount != null && box.targetAmount > 0;

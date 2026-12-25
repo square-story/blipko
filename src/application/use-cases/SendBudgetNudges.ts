@@ -1,3 +1,4 @@
+import { withCurrency } from "./budgetMath";
 import {
   recurringOnDate,
   type RecurringSchedule,
@@ -130,7 +131,9 @@ export class SendBudgetNudgesUseCase {
     };
     for (const user of users) {
       try {
-        const result = await this.nudgeUser(user, now, force);
+        const result = await withCurrency(user, () =>
+          this.nudgeUser(user, now, force),
+        );
         sent += result.sent;
         if (result.skip) skipped[result.skip]++;
       } catch (err) {

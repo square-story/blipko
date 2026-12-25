@@ -12,7 +12,7 @@ import {
 import { toast } from "@/lib/toast";
 import { ExpenseData, deleteExpenses } from "@/lib/actions/expenses";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { formatMoney } from "@/lib/budget";
+import { useMoney } from "@/components/account-money";
 
 interface ExpenseTableFloatingBarProps {
     table: Table<ExpenseData>;
@@ -21,6 +21,7 @@ interface ExpenseTableFloatingBarProps {
 export function ExpenseTableFloatingBar({
     table,
 }: ExpenseTableFloatingBarProps) {
+  const formatMoney = useMoney();
     const [isPending, startTransition] = React.useTransition();
     const [confirmOpen, setConfirmOpen] = React.useState(false);
 

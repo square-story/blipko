@@ -1,4 +1,4 @@
-import { formatMoney } from "@/lib/budget";
+import { useMoney } from "@/components/account-money";
 
 interface DataTableAmountTotalsProps {
   // Sum of the rows on the current page.
@@ -13,6 +13,7 @@ export function DataTableAmountTotals({
   total,
   totalAmount,
 }: DataTableAmountTotalsProps) {
+  const formatMoney = useMoney();
   return (
     <span className="whitespace-nowrap tabular-nums">
       Page{" "}

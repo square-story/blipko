@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Bucket } from "@prisma/client";
 import { zonedParts, zonedStartOfDayUtc, zonedYmd } from "../../utils/time";
 
@@ -113,10 +114,31 @@ export function effectiveMonthlyIncome(
   return Math.max(expected, incomeThisMonth) + carriedForward;
 }
 
-const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+const moneyContext = new AsyncLocalStorage<{
+  currency: string;
+  locale: string;
+}>();
 
-export function formatMoney(amount: number): string {
-  return `₹${inr.format(Math.round(amount))}`;
+export function withCurrency<T>(
+  user: { currency: string; locale: string },
+  fn: () => T,
+): T {
+  return moneyContext.run({ currency: user.currency, locale: user.locale }, fn);
+}
+
+export function formatMoney(
+  amount: number,
+  preferences = moneyContext.getStore(),
+): string {
+  const currency = preferences?.currency || "INR";
+  const locale =
+    preferences?.locale || (currency === "INR" ? "en-IN" : "en-US");
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount);
 }
 
 // The income line every summary shares. Gross is what landed and is what the

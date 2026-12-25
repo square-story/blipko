@@ -1,3 +1,4 @@
+import { withCurrency } from "./budgetMath";
 import {
   IAiParser,
   ConversationTurn,
@@ -367,11 +368,16 @@ export class ProcessIncomingMessageUseCase {
     // is in CategoryMemory, and parsing "chai 30" again costs ~2k input tokens
     // and a round-trip to rebuild it. Everything else goes to the parser.
     const batch =
-      (await this.rememberedExpense(user.id, payload.textMessage)) ??
+      (await this.rememberedExpense(
+        user.id,
+        payload.textMessage,
+        user.currency,
+      )) ??
       (await this.aiParser.parseText(payload.textMessage, {
         categories,
         incomeCategories: incomeCategories.map((c) => c.name),
         history,
+        currency: user.currency,
         today: zonedYmd(new Date(), user.timezone),
         assistantMode: this.assistantAgent !== null,
       }));
@@ -439,7 +445,9 @@ export class ProcessIncomingMessageUseCase {
     const processor = processors.find((p) => p.canHandle(context));
     if (!processor)
       throw new Error("No processor handled the prepared message");
-    const output = await processor.process(context);
+    const output = await withCurrency(context.user, () =>
+      processor.process(context),
+    );
     await this.recordExchange(context.user.id, context.textMessage, output);
     return output;
   }
@@ -455,6 +463,7 @@ export class ProcessIncomingMessageUseCase {
   private async rememberedExpense(
     userId: string,
     text: string,
+    currency: string,
   ): Promise<ParsedBatch | null> {
     if (!this.categoryMemoryRepository) return null;
 
@@ -475,7 +484,7 @@ export class ProcessIncomingMessageUseCase {
         {
           intent: "EXPENSE",
           amount: match.amount,
-          currency: "INR",
+          currency,
           category: hit.categoryName,
           bucket: hit.bucket,
           note: match.phrase,

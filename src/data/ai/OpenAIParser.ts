@@ -37,6 +37,7 @@ export class OpenAIParser implements IAiParser {
             ctx.incomeCategories,
             ctx.history,
             ctx.assistantMode,
+            ctx.currency,
           ),
         },
         { role: "user", content: promptText },

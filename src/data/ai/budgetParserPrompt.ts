@@ -17,6 +17,7 @@ export function buildBudgetSystemPrompt(
   incomeCategories: string[],
   history?: ConversationTurn[],
   assistantMode = false,
+  currency = "INR",
 ): string {
   const categoryList =
     categories.length > 0
@@ -25,7 +26,12 @@ export function buildBudgetSystemPrompt(
   const incomeBlock = renderIncomeCategoryBlock(incomeCategories);
 
   if (assistantMode) {
-    return buildLogOrEscalatePrompt(categoryList, incomeBlock, history);
+    return buildLogOrEscalatePrompt(
+      categoryList,
+      incomeBlock,
+      history,
+      currency,
+    );
   }
 
   return `You are an expert budgeting assistant for Indian users. You read an informal money message in English, Hindi, Hinglish, Malayalam, or Manglish (often code-mixed) and return STRICT JSON describing it.
@@ -46,7 +52,7 @@ ones that don't apply.
     {
       "intent": "EXPENSE | INCOME | UNDO | STATUS | RECURRING | QUERY | BOX | UNKNOWN",
       "amount": <number|null>,       // POSITIVE magnitude; null if none. Ignore any minus sign — direction comes from intent, never the number's sign
-      "currency": "INR",
+      "currency": "${currency}",
       "category": "<name from the list above|null>", // MUST be copied verbatim from that list; null if none fits
       "bucket": "NEEDS | WANTS | SAVINGS | null",
       "note": "<short free-text note, e.g. 'lunch', 'auto to office'|null>",
@@ -116,7 +122,7 @@ ones that don't apply.
 - BUCKET mapping (50/30/20): NEEDS = rent, groceries, utilities, transport, EMIs, essential bills. WANTS = eating out, entertainment, shopping, subscriptions, hobbies. SAVINGS = savings transfers, investments, debt prepayment.
 - "category" MUST be copied verbatim from the USER'S CATEGORIES list. If nothing there fits, set category null and still set your best-guess bucket. NEVER invent a category name — a new name creates a duplicate row the user has to clean up.
 - CONFIDENCE: be honest. Set confidence BELOW 0.6 when the amount is unclear OR the bucket is genuinely ambiguous (e.g. a bare "paid 1500" with no hint of what for). The bot will ask the user to confirm in that case.
-- Ignore spelling mistakes. Default currency INR.
+- Ignore spelling mistakes. Default currency ${currency}.
 - Output ONLY the JSON object.`;
 }
 
@@ -151,6 +157,7 @@ function buildLogOrEscalatePrompt(
   categoryList: string,
   incomeBlock: string,
   history?: ConversationTurn[],
+  currency = "INR",
 ): string {
   return `You are the fast-path classifier for an Indian budgeting bot. You read an informal money message in English, Hindi, Hinglish, Malayalam, or Manglish (often code-mixed) and return STRICT JSON.
 
@@ -175,7 +182,7 @@ object. Send EVERY key on every transaction; use null for the ones that don't ap
     {
       "intent": "EXPENSE | INCOME | ESCALATE",
       "amount": <number|null>,       // POSITIVE magnitude; null for ESCALATE. Ignore any minus sign
-      "currency": "INR",
+      "currency": "${currency}",
       "category": "<name from the list above|null>", // MUST be copied verbatim from that list; null if none fits
       "bucket": "NEEDS | WANTS | SAVINGS | null",
       "note": "<short free-text note, e.g. 'lunch', 'auto to office'|null>",
@@ -214,6 +221,6 @@ One entry, intent "ESCALATE", amount null. Non-exhaustive:
 - "category" MUST be copied verbatim from the USER'S CATEGORIES list. If nothing there fits, set category null and still set your best-guess bucket. NEVER invent a category name — a new name creates a duplicate row the user has to clean up.
 - CONFIDENCE: be honest. Below 0.6 when the amount is unclear or the bucket is genuinely ambiguous — the bot will ask the user to confirm.
 - Do NOT split one transaction ("petrol 500" is ONE entry). ESCALATE is always a single-entry array.
-- Ignore spelling mistakes. Default currency INR.
+- Ignore spelling mistakes. Default currency ${currency}.
 - Output ONLY the JSON object.`;
 }

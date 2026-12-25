@@ -33,7 +33,8 @@ export class SendBoxTargetAlertsUseCase {
           const icon = box.icon ? `${box.icon} ` : "";
           const body = `🎉 Goal reached! ${icon}${sanitizeMd(box.name)} hit its ${formatMoney(
             Number(box.targetAmount ?? 0),
-          )} target — you've saved ${formatMoney(box.balance)}.`;
+            user,
+          )} target — you've saved ${formatMoney(box.balance, user)}.`;
           await this.messageService.sendMessage({
             to: user.telegramId,
             body,
