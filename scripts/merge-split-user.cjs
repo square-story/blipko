@@ -36,10 +36,11 @@ const WEB_EMAIL = "gibmepreo@gmail.com";
     }
 
     console.log(`Merging bot ${botUser.id} → web ${webUser.id} ...`);
-    await prisma.$transaction(
+    const merged = await prisma.$transaction(
       (tx) => mergeTelegramUser(tx, botUser.id, webUser.id, TELEGRAM_ID),
       { timeout: 30000 },
     );
+    if (!merged) throw new Error("Account merge refused. Check account ownership and currencies.");
     console.log("Merge complete.");
   } finally {
     await prisma.$disconnect();

@@ -33,7 +33,12 @@ import { SendCycleReportUseCase } from "../../application/use-cases/SendCycleRep
 import { SendBoxTargetAlertsUseCase } from "../../application/use-cases/SendBoxTargetAlerts";
 import { CronController } from "./CronController";
 import { prisma } from "../../data/prisma/client";
-import { RunInTransaction } from "../../domain/repositories/UnitOfWork";
+import { IMessagingPlatform } from "../../application/interfaces/IMessagingPlatform";
+import { IProcessedMessageRepository } from "../../domain/repositories/IProcessedMessageRepository";
+import {
+  RunInTransaction,
+  TxClient,
+} from "../../domain/repositories/UnitOfWork";
 import { logger } from "../../utils/logger";
 import { env } from "../../config/env";
 
@@ -66,79 +71,61 @@ const transcriptionService = new SarvamTranscriptionService();
 
 const aiParser = new FallbackAiParser(new OpenAIParser(), new GeminiParser());
 
-const userRepository = new PrismaUserRepository(prisma);
-const expenseRepository = new PrismaExpenseRepository(prisma);
-const categoryRepository = new PrismaCategoryRepository(prisma);
-const budgetConfigRepository = new PrismaBudgetConfigRepository(prisma);
-const parseLogRepository = new PrismaParseLogRepository(prisma);
-const incomeRepository = new PrismaIncomeRepository(prisma);
-const incomeCategoryRepository = new PrismaIncomeCategoryRepository(prisma);
-const recurringRuleRepository = new PrismaRecurringRuleRepository(prisma);
-const boxRepository = new PrismaBoxRepository(prisma);
-const nudgeRepository = new PrismaNudgeRepository(prisma);
-const processedMessageRepository = new PrismaProcessedMessageRepository(prisma);
-const conversationRepository = new PrismaConversationRepository();
-const categoryMemoryRepository = new PrismaCategoryMemoryRepository(prisma);
-const clarityScoreRepository = new PrismaClarityScoreRepository(prisma);
-
-// Runs multiple repository writes atomically (e.g. recurring post + markPosted).
 const runInTransaction: RunInTransaction = (fn) => prisma.$transaction(fn);
-
-// Read-only conversational Q&A agent (QUERY intent). Reuses the repositories +
-// budget math; can only read, never writes.
-const financialDataTools = new FinancialDataTools(
-  userRepository,
-  expenseRepository,
-  incomeRepository,
-  budgetConfigRepository,
-  recurringRuleRepository,
-  categoryRepository,
-  boxRepository,
-);
-const queryAgent = new OpenAiQueryAgent(financialDataTools);
-
-// The assistant lane. Off unless both the flag and a key are set, so a missing
-// key degrades to the existing query path instead of breaking the bot.
-
-const pendingActionRepository = new PrismaPendingActionRepository();
-const assistantWriteTools = new AssistantWriteTools(
-  pendingActionRepository,
-  expenseRepository,
-  categoryRepository,
-  boxRepository,
-);
-const assistantAgent = new OpenAiAssistantAgent(
-  financialDataTools,
-  assistantWriteTools,
-);
-
-const processIncomingMessage = new ProcessIncomingMessageUseCase(
-  aiParser,
-  userRepository,
-  expenseRepository,
-  categoryRepository,
-  budgetConfigRepository,
-  parseLogRepository,
-  incomeRepository,
-  incomeCategoryRepository,
-  recurringRuleRepository,
-  boxRepository,
-  conversationRepository,
-  messageService,
-  queryAgent,
-  runInTransaction,
-  env.WEB_APP_URL,
-  assistantAgent,
-  pendingActionRepository,
-  categoryMemoryRepository,
-  clarityScoreRepository,
-);
-
+const processedMessageRepository = new PrismaProcessedMessageRepository(prisma);
 const processVoiceMessage = new ProcessVoiceMessageUseCase(
   mediaService,
   transcriptionService,
-  processIncomingMessage,
 );
+
+function repositories(db: TxClient) {
+  return {
+    users: new PrismaUserRepository(db),
+    expenses: new PrismaExpenseRepository(db),
+    categories: new PrismaCategoryRepository(db),
+    budgets: new PrismaBudgetConfigRepository(db),
+    incomes: new PrismaIncomeRepository(db),
+    recurring: new PrismaRecurringRuleRepository(db),
+    boxes: new PrismaBoxRepository(db),
+  };
+}
+
+function incoming(db: TxClient, messages: IMessagingPlatform) {
+  const { users, expenses, categories, budgets, incomes, recurring, boxes } =
+    repositories(db);
+  const tools = new FinancialDataTools(
+    users,
+    expenses,
+    incomes,
+    budgets,
+    recurring,
+    categories,
+    boxes,
+  );
+  const pending = new PrismaPendingActionRepository(db);
+  const writes = new AssistantWriteTools(pending, expenses, categories, boxes);
+  return new ProcessIncomingMessageUseCase(
+    aiParser,
+    users,
+    expenses,
+    categories,
+    budgets,
+    new PrismaParseLogRepository(db),
+    incomes,
+    new PrismaIncomeCategoryRepository(db),
+    recurring,
+    boxes,
+    new PrismaConversationRepository(db),
+    messages,
+    new OpenAiQueryAgent(tools),
+    (fn) => fn(db),
+    env.WEB_APP_URL,
+    new OpenAiAssistantAgent(tools, writes),
+    pending,
+    new PrismaCategoryMemoryRepository(db),
+    new PrismaClarityScoreRepository(db),
+  );
+}
 
 // ── Controller ───────────────────────────────────────────────────────────────
 
@@ -146,7 +133,7 @@ export class TelegramWebhookController {
   constructor(
     private readonly processIncomingMessage: ProcessIncomingMessageUseCase,
     private readonly processVoiceMessage: ProcessVoiceMessageUseCase,
-    private readonly processedMessageRepository: PrismaProcessedMessageRepository,
+    private readonly processedMessageRepository: IProcessedMessageRepository<IMessagingPlatform>,
     private readonly messageService: TelegramMessageService,
     private readonly webhookSecret?: string,
     private readonly botToken?: string,
@@ -208,113 +195,103 @@ export class TelegramWebhookController {
 
       const update = req.body as TelegramUpdate;
 
-      // ── Callback query (inline button press) ──────────────────────────────
-      if (update.callback_query) {
-        const cq = update.callback_query;
-        const platformUserId = String(cq.from.id);
-        const updateId = "cb:" + String(update.update_id);
-
-        const claimed = await this.processedMessageRepository.claim(updateId);
-        if (!claimed) {
-          res.status(200).json({ success: true });
-          return;
-        }
-
-        await this.messageService.sendTypingIndicator(platformUserId);
-
-        // Ack AFTER handling so the toast can reflect the outcome. The `finally`
-        // guarantees the spinner always stops, even if processing throws.
-        let toast: string | undefined;
-        try {
-          const result = await this.processIncomingMessage.execute({
-            platformUserId,
-            platformUsername: cq.from.username ?? cq.from.first_name,
-            textMessage: cq.data ?? "",
-            callbackMessageId: cq.message?.message_id
-              ? String(cq.message.message_id)
-              : undefined,
-            callbackQueryId: cq.id,
-          });
-          toast = result.toast;
-          res
-            .status(200)
-            .json({ success: true, data: { response: result.response } });
-        } finally {
-          await this.messageService.acknowledgeInteraction(cq.id, toast);
-        }
-        return;
-      }
-
-      // ── Regular message ───────────────────────────────────────────────────
+      const cq = update.callback_query;
       const msg = update.message;
-      if (!msg) {
+      const audio = msg?.voice ?? msg?.audio;
+      if (!cq && !msg?.text && !audio) {
         res
           .status(200)
           .json({ success: true, message: "No actionable update" });
         return;
       }
 
-      const platformUserId = String(msg.chat.id);
-      const messageId = "msg:" + String(msg.message_id);
-      const platformUsername = msg.from?.username ?? msg.from?.first_name;
-      const replyToMessageId = msg.reply_to_message
-        ? String(msg.reply_to_message.message_id)
-        : undefined;
-
-      // Dedup
-      const claimed = await this.processedMessageRepository.claim(messageId);
-      if (!claimed) {
-        res.status(200).json({ success: true, message: "Already processed" });
+      const chatId = cq?.from.id ?? msg?.chat.id;
+      if (
+        !Number.isSafeInteger(update.update_id) ||
+        !Number.isSafeInteger(chatId)
+      ) {
+        res
+          .status(400)
+          .json({ success: false, message: "Invalid Telegram update" });
         return;
       }
-
-      await this.messageService.sendTypingIndicator(platformUserId);
-
-      // ── Voice / audio ─────────────────────────────────────────────────────
-      const audioFileId = msg.voice?.file_id ?? msg.audio?.file_id;
-      if (audioFileId) {
-        if (!this.processVoiceMessage.enabled) {
-          const body =
-            'Voice messages aren\'t enabled right now — please type your expense instead, e.g. "chai 30".';
-          await this.messageService.sendMessage({ to: platformUserId, body });
-          res.status(200).json({ success: true, data: { response: body } });
+      // A group chat is not an account identity. Do not consume a private
+      // link token or send personal budget replies in a shared chat.
+      if (
+        Number(chatId) <= 0 ||
+        (msg?.from && msg.from.id !== chatId) ||
+        (cq?.message && cq.message.chat.id !== chatId)
+      ) {
+        res.status(200).json({ success: true, message: "Private chats only" });
+        return;
+      }
+      const platformUserId = String(chatId);
+      // Telegram retries an update with the same ID. Message IDs alone are
+      // only unique within a chat. Keep the old callback prefix on rollout.
+      const key = (cq ? "cb:" : "update:") + update.update_id;
+      let toast: string | undefined;
+      try {
+        if (await this.processedMessageRepository.isProcessed(key)) {
+          await this.processedMessageRepository.deliverPending(
+            key,
+            this.messageService,
+          );
+          res.status(200).json({ success: true, message: "Already processed" });
           return;
         }
-        const result = await this.processVoiceMessage.execute({
+        await this.messageService.sendTypingIndicator(platformUserId);
+        const transcribedText =
+          audio && this.processVoiceMessage.enabled
+            ? await this.processVoiceMessage.transcribe(audio.file_id)
+            : undefined;
+        const prepared =
+          audio && transcribedText === undefined
+            ? null
+            : await this.processIncomingMessage.prepare({
+                platformUserId,
+                platformUsername:
+                  cq?.from.username ??
+                  msg?.from?.username ??
+                  msg?.from?.first_name,
+                textMessage: cq?.data ?? transcribedText ?? msg?.text ?? "",
+                callbackMessageId: cq?.message?.message_id?.toString(),
+                callbackQueryId: cq?.id,
+                replyToMessageId: msg?.reply_to_message?.message_id?.toString(),
+              });
+        const result = await this.processedMessageRepository.processOnce(
+          key,
           platformUserId,
-          audioFileId,
-          replyToMessageId,
-        });
+          prepared && "context" in prepared
+            ? prepared.context.user.id
+            : undefined,
+          async (tx, replies) => {
+            if (prepared) return incoming(tx, replies).apply(prepared);
+            const response =
+              'Voice messages are disabled — please type your expense instead, e.g. "chai 30".';
+            await replies.sendMessage({ to: platformUserId, body: response });
+            return {
+              response,
+              toast: undefined,
+              parsed: { intent: "UNKNOWN" as const, confidence: 1 },
+            };
+          },
+        );
+        await this.processedMessageRepository.deliverPending(
+          key,
+          this.messageService,
+        );
+        toast = result?.toast;
         res.status(200).json({
           success: true,
           data: {
-            transcribedText: result.transcribedText,
-            response: result.response,
+            response: result?.response,
+            intent: result?.parsed.intent,
+            transcribedText,
           },
         });
-        return;
+      } finally {
+        if (cq) await this.messageService.acknowledgeInteraction(cq.id, toast);
       }
-
-      // ── Text ──────────────────────────────────────────────────────────────
-      const text = msg.text;
-      if (!text) {
-        res
-          .status(200)
-          .json({ success: true, message: "Unsupported message type" });
-        return;
-      }
-
-      const result = await this.processIncomingMessage.execute({
-        platformUserId,
-        platformUsername,
-        textMessage: text,
-        replyToMessageId,
-      });
-
-      res.status(200).json({
-        success: true,
-        data: { response: result.response, intent: result.parsed.intent },
-      });
     } catch (error) {
       logger.error("Webhook processing failed", {
         component: "telegram-webhook",
@@ -327,13 +304,24 @@ export class TelegramWebhookController {
 }
 
 export const telegramWebhookController = new TelegramWebhookController(
-  processIncomingMessage,
+  incoming(prisma, messageService),
   processVoiceMessage,
   processedMessageRepository,
   messageService,
   env.TELEGRAM_WEBHOOK_SECRET,
   env.TELEGRAM_BOT_TOKEN,
 );
+
+const {
+  users: userRepository,
+  expenses: expenseRepository,
+  categories: categoryRepository,
+  budgets: budgetConfigRepository,
+  incomes: incomeRepository,
+  recurring: recurringRuleRepository,
+  boxes: boxRepository,
+} = repositories(prisma);
+const nudgeRepository = new PrismaNudgeRepository(prisma);
 
 export const sendBudgetNudges = new SendBudgetNudgesUseCase(
   userRepository,

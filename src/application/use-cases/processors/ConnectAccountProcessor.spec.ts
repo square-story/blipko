@@ -30,6 +30,24 @@ describe("ConnectAccountProcessor", () => {
     ).toBe(false);
   });
 
+  it("allows a linked user to log expenses while optional setup remains open", () => {
+    const context = {
+      user: {
+        hasOnboarded: false,
+        telegramId: "123",
+        onboardingStep: "extras",
+      },
+      textMessage: "chai 30",
+    };
+    expect(processor.canHandle(context as any)).toBe(false);
+    expect(
+      processor.canHandle({
+        ...context,
+        user: { ...context.user, onboardingStep: null },
+      } as any),
+    ).toBe(true);
+  });
+
   it("hands a not-onboarded user off to the dashboard with a URL button", async () => {
     await processor.process({
       user: { hasOnboarded: false },

@@ -1,4 +1,5 @@
-import { Category, Prisma, PrismaClient } from "@prisma/client";
+import { TxClient } from "../../domain/repositories/UnitOfWork";
+import { Category } from "@prisma/client";
 import {
   CloneGroupInput,
   CreateCategoryDTO,
@@ -12,7 +13,7 @@ function preferOwn(rows: Category[], userId: string): Category | null {
 }
 
 export class PrismaCategoryRepository implements ICategoryRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async findAllForUser(userId: string): Promise<Category[]> {
     return this.prisma.category.findMany({
@@ -58,9 +59,11 @@ export class PrismaCategoryRepository implements ICategoryRepository {
   }
 
   async create(data: CreateCategoryDTO): Promise<Category> {
-    try {
-      return await this.prisma.category.create({
-        data: {
+    // A caught unique violation still aborts a PostgreSQL transaction.
+    // ON CONFLICT DO NOTHING keeps the rest of this delivery usable.
+    await this.prisma.category.createMany({
+      data: [
+        {
           userId: data.userId,
           name: data.name,
           bucket: data.bucket,
@@ -68,23 +71,12 @@ export class PrismaCategoryRepository implements ICategoryRepository {
           parentId: data.parentId ?? null,
           monthlyBudget: data.monthlyBudget ?? null,
         },
-      });
-    } catch (e) {
-      // Callers look the name up and then create, which is not atomic — and
-      // BatchProcessor loops up to 12 items. Two concurrent messages naming the
-      // same new category race on @@unique([userId, name]). Losing the race
-      // means the row exists now, so return it instead of failing the message.
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === "P2002"
-      ) {
-        const raced = await this.prisma.category.findUnique({
-          where: { userId_name: { userId: data.userId, name: data.name } },
-        });
-        if (raced) return raced;
-      }
-      throw e;
-    }
+      ],
+      skipDuplicates: true,
+    });
+    return this.prisma.category.findUniqueOrThrow({
+      where: { userId_name: { userId: data.userId, name: data.name } },
+    });
   }
 
   // Turn a shared system row into a category the user actually owns, the first

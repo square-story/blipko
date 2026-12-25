@@ -33,6 +33,14 @@ Then just text me what you spend — like \`chai 30\` — and I'll do the rest.`
   return { body, rows };
 }
 
+// Existing linked accounts may still have the optional setup dialog open
+// from before linking also completed onboarding.
+function ready({ user }: ProcessContext) {
+  return (
+    user.hasOnboarded || (user.onboardingStep === "extras" && !!user.telegramId)
+  );
+}
+
 // Replaces the old in-chat onboarding wizard: a user who hasn't completed web
 // onboarding (or types /start) is handed off to the dashboard. Runs pre-parse.
 export class ConnectAccountProcessor implements MessageProcessor {
@@ -42,7 +50,7 @@ export class ConnectAccountProcessor implements MessageProcessor {
   ) {}
 
   canHandle(context: ProcessContext): boolean {
-    if (!context.user.hasOnboarded) return true;
+    if (!ready(context)) return true;
     const normalized = context.textMessage
       .trim()
       .toLowerCase()
@@ -51,10 +59,10 @@ export class ConnectAccountProcessor implements MessageProcessor {
   }
 
   async process(context: ProcessContext): Promise<ProcessOutput> {
-    const { user, platformUserId } = context;
+    const { platformUserId } = context;
 
     // Onboarded user who typed /start → friendly welcome-back.
-    if (user.hasOnboarded) {
+    if (ready(context)) {
       const body = `👋 Welcome back! Just text me what you spend — like "chai 30" or "auto 80". Type /help anytime.`;
       await this.messageService.sendMessage({ to: platformUserId, body });
       return { response: body, parsed: UNKNOWN };

@@ -1,4 +1,3 @@
-import { User } from "@prisma/client";
 import {
   IAiParser,
   ConversationTurn,
@@ -50,7 +49,6 @@ import { IPendingActionRepository } from "../../domain/repositories/IPendingActi
 import { FallbackProcessor } from "./processors/FallbackProcessor";
 import { zonedYmd } from "../../utils/time";
 import { logger } from "../../utils/logger";
-import { describeError } from "../../utils/describeError";
 import { BoxProcessor } from "./processors/BoxProcessor";
 import { BoxCommandProcessor } from "./processors/BoxCommandProcessor";
 import { RecurringCommandProcessor } from "./processors/RecurringCommandProcessor";
@@ -86,6 +84,11 @@ export interface ProcessIncomingMessageOutput {
   // Optional toast to show on the tapped inline button (callbacks only).
   toast?: string | undefined;
 }
+
+export type PreparedMessage =
+  | { kind: "link"; platformUserId: string; token: string }
+  | { kind: "unlinked"; platformUserId: string }
+  | { kind: "pre" | "post"; context: ProcessContext };
 
 export class ProcessIncomingMessageUseCase {
   // Processors that run before AI parsing (button callbacks, onboarding).
@@ -290,33 +293,18 @@ export class ProcessIncomingMessageUseCase {
   async execute(
     payload: ProcessIncomingMessageInput,
   ): Promise<ProcessIncomingMessageOutput> {
-    const linkToken = payload.textMessage?.match(/^\/?\s*start\s+(\S+)/i)?.[1];
-    const { user, wasLinked } = await this.ensureUserExists(
-      payload.platformUserId,
-      linkToken,
-    );
+    return this.apply(await this.prepare(payload));
+  }
 
-    if (wasLinked) {
-      return {
-        response: "✅ Account linked!",
-        parsed: { intent: "UNKNOWN", confidence: 1 },
-      };
-    }
-
-    // Brand-new, unlinked Telegram user — no account exists and no row was
-    // created. Hand off to the web dashboard instead of onboarding in chat.
-    if (!user) {
-      const { body, rows } = buildConnectHandoff(this.webAppUrl);
-      await this.messageService.sendInteractiveMessage(
-        payload.platformUserId,
-        body,
-        rows,
-      );
-      return {
-        response: body,
-        parsed: { intent: "UNKNOWN", confidence: 1 },
-      };
-    }
+  // Read and parse before taking a database connection for the write transaction.
+  async prepare(
+    payload: ProcessIncomingMessageInput,
+  ): Promise<PreparedMessage> {
+    const { platformUserId } = payload;
+    const token = payload.textMessage.trim().match(/^\/start\s+(\S+)$/i)?.[1];
+    if (token) return { kind: "link", platformUserId, token };
+    const user = await this.userRepository.findByTelegramId(platformUserId);
+    if (!user) return { kind: "unlinked", platformUserId };
 
     const historyRows = await this.conversationRepository.getRecent(user.id, 6);
     const history: ConversationTurn[] = historyRows.map((h) => ({
@@ -364,16 +352,8 @@ export class ProcessIncomingMessageUseCase {
       conversationHistory: history,
     };
 
-    // Pre-AI processors (button callbacks, onboarding).
-    for (const processor of this.preParseProcessors) {
-      if (processor.canHandle(context)) {
-        const output = await processor.process(context);
-        // Record these too. Skipping them left /status, /report and every
-        // button press missing from the transcript the model reads back, so a
-        // follow-up referred to a conversation it could not see.
-        this.recordExchange(user.id, payload.textMessage, output);
-        return output;
-      }
+    if (this.preParseProcessors.some((p) => p.canHandle(context))) {
+      return { kind: "pre", context };
     }
 
     // AI parse with the user's category lists as context.
@@ -418,18 +398,50 @@ export class ProcessIncomingMessageUseCase {
       };
     }
 
-    for (const processor of this.postParseProcessors) {
-      if (processor.canHandle(context)) {
-        const output = await processor.process(context);
-        this.recordExchange(user.id, payload.textMessage, output);
-        return output;
-      }
+    return { kind: "post", context };
+  }
+
+  // The webhook binds this phase to the same transaction as its delivery receipt.
+  async apply(
+    prepared: PreparedMessage,
+  ): Promise<ProcessIncomingMessageOutput> {
+    const unknown = { intent: "UNKNOWN" as const, confidence: 1 };
+    if (prepared.kind === "link") {
+      const { platformUserId, token } = prepared;
+      const linked = await this.userRepository.linkTelegramByToken(
+        token,
+        platformUserId,
+      );
+      const response = linked
+        ? '✅ Account linked! Text me what you spend — like "chai 30" — and I’ll track your budget.'
+        : "Couldn't link this account. Check that Telegram isn't connected to another account, then open a fresh link from your dashboard.";
+      await this.messageService.sendMessage({
+        to: platformUserId,
+        body: response,
+      });
+      return { response, parsed: unknown };
+    }
+    if (prepared.kind === "unlinked") {
+      const { body, rows } = buildConnectHandoff(this.webAppUrl);
+      await this.messageService.sendInteractiveMessage(
+        prepared.platformUserId,
+        body,
+        rows,
+      );
+      return { response: body, parsed: unknown };
     }
 
-    // FallbackProcessor.canHandle always returns true, so this is unreachable.
-    throw new Error(
-      `No processor handled intent: ${context.parsed?.intent ?? "BATCH"}`,
-    );
+    const { context } = prepared;
+    const processors =
+      prepared.kind === "pre"
+        ? this.preParseProcessors
+        : this.postParseProcessors;
+    const processor = processors.find((p) => p.canHandle(context));
+    if (!processor)
+      throw new Error("No processor handled the prepared message");
+    const output = await processor.process(context);
+    await this.recordExchange(context.user.id, context.textMessage, output);
+    return output;
   }
 
   // The reflex path. Both halves are firmer than a model's guess — the amount
@@ -476,26 +488,20 @@ export class ProcessIncomingMessageUseCase {
     };
   }
 
-  // Fire-and-forget: history is context, not correctness, so a failed write
-  // must never cost the user their reply. Ordering within the pair is handled
-  // by the repository, not by the order these two lines happen to resolve in.
-  private recordExchange(
+  private async recordExchange(
     userId: string,
     userText: string,
     output: ProcessOutput,
-  ): void {
-    this.conversationRepository
-      .appendExchange(userId, userText, output.historyText ?? output.response, {
+  ): Promise<void> {
+    await this.conversationRepository.appendExchange(
+      userId,
+      userText,
+      output.historyText ?? output.response,
+      {
         intent: output.parsed?.intent,
         ...output.turnMeta,
-      })
-      .catch((err) =>
-        logger.error("Failed to record conversation turn", {
-          component: "conversation",
-          userId,
-          err: describeError(err),
-        }),
-      );
+      },
+    );
   }
 
   private async loadCategoryHints(userId: string): Promise<CategoryHint[]> {
@@ -507,39 +513,5 @@ export class ProcessIncomingMessageUseCase {
       name: c.name,
       bucket: c.bucket as ParsedBucket,
     }));
-  }
-
-  private async ensureUserExists(
-    telegramId: string,
-    linkToken?: string,
-  ): Promise<{ user: User | null; wasLinked: boolean }> {
-    const existing = await this.userRepository.findByTelegramId(telegramId);
-    // No link token: existing Telegram user is the user, as before.
-    if (existing && !linkToken) return { user: existing, wasLinked: false };
-
-    // A link token takes priority — even when a Telegram-only user already
-    // exists — so linking merges it into the web account instead of leaving two
-    // split rows (the bug where bot expenses never reach the dashboard).
-    if (linkToken) {
-      const linked = await this.userRepository.linkTelegramByToken(
-        linkToken,
-        telegramId,
-      );
-      if (linked) {
-        await this.messageService.sendMessage({
-          to: telegramId,
-          body: `✅ Account linked! Text me what you spend — like "chai 30" — and I'll track your budget.`,
-        });
-        return { user: linked, wasLinked: true };
-      }
-    }
-
-    // Token absent/expired but a Telegram user exists → use it.
-    if (existing) return { user: existing, wasLinked: false };
-
-    // Brand-new, unlinked, no token → do NOT create a row. The caller hands off
-    // to the web dashboard; the account/link is created only via /start <token>
-    // (which links onto the signed-in web account, so no duplicates).
-    return { user: null, wasLinked: false };
   }
 }

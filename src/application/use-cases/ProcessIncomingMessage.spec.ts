@@ -333,6 +333,7 @@ describe("ProcessIncomingMessage (budget flow)", () => {
   it("records the expense after the user confirms the bucket via button", async () => {
     parseLogRepository.findById.mockResolvedValue({
       id: "plog1",
+      userId: "u1",
       rawText: "paid 1500",
       parsed: {
         intent: "EXPENSE",

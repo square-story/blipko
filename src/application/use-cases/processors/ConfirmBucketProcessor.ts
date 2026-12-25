@@ -42,7 +42,7 @@ export class ConfirmBucketProcessor implements MessageProcessor {
     }
 
     const log = await this.parseLogRepository.findById(parseLogId);
-    if (!log) {
+    if (!log || log.userId !== context.user.id) {
       return this.fail(platformUserId);
     }
 

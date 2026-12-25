@@ -1,11 +1,12 @@
-import { ParseLog, PrismaClient, Prisma } from "@prisma/client";
+import { TxClient } from "../../domain/repositories/UnitOfWork";
+import { ParseLog, Prisma } from "@prisma/client";
 import {
   CreateParseLogDTO,
   IParseLogRepository,
 } from "../../domain/repositories/IParseLogRepository";
 
 export class PrismaParseLogRepository implements IParseLogRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async create(data: CreateParseLogDTO): Promise<ParseLog> {
     return this.prisma.parseLog.create({

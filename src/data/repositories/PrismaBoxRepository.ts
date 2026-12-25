@@ -1,4 +1,4 @@
-import { Box, BoxEntry, PrismaClient } from "@prisma/client";
+import { Box, BoxEntry } from "@prisma/client";
 import {
   CreateBoxDTO,
   UpdateBoxDTO,
@@ -9,7 +9,7 @@ import {
 import { TxClient } from "../../domain/repositories/UnitOfWork";
 
 export class PrismaBoxRepository implements IBoxRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async create(data: CreateBoxDTO): Promise<Box> {
     return this.prisma.box.create({

@@ -37,7 +37,7 @@ export class RecurringConfirmProcessor implements MessageProcessor {
     const rule = ruleId
       ? await this.recurringRuleRepository.findById(ruleId)
       : null;
-    if (!rule) {
+    if (!rule || rule.userId !== context.user.id) {
       return this.reply(
         platformUserId,
         "That recurring item is no longer set up.",

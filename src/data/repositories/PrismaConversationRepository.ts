@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { TxClient } from "../../domain/repositories/UnitOfWork";
 import { prisma } from "../prisma/client";
 import {
   IConversationRepository,
@@ -8,8 +9,10 @@ import {
 } from "../../domain/repositories/IConversationRepository";
 
 export class PrismaConversationRepository implements IConversationRepository {
+  constructor(private readonly db: TxClient = prisma) {}
+
   async getRecent(userId: string, limit: number): Promise<ConversationTurn[]> {
-    const rows = await prisma.conversationMessage.findMany({
+    const rows = await this.db.conversationMessage.findMany({
       where: { userId },
       orderBy: { seq: "desc" },
       take: limit,
@@ -41,7 +44,7 @@ export class PrismaConversationRepository implements IConversationRepository {
     // concurrently may still interleave — nextval is per row, so another session
     // can slip between these two. That is honest chronology; an inverted pair
     // was not.)
-    await prisma.conversationMessage.createMany({
+    await this.db.conversationMessage.createMany({
       data: [
         {
           userId,

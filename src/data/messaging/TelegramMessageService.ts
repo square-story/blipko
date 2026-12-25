@@ -16,6 +16,7 @@ export class TelegramMessageService implements IMessagingPlatform {
   async sendMessage(payload: SendMessagePayload): Promise<string> {
     const res = await fetch(`${this.base}/sendMessage`, {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: payload.to,
@@ -34,6 +35,7 @@ export class TelegramMessageService implements IMessagingPlatform {
   async sendTypingIndicator(platformUserId: string): Promise<void> {
     await fetch(`${this.base}/sendChatAction`, {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: platformUserId, action: "typing" }),
     }).catch(() => {});
@@ -54,6 +56,7 @@ export class TelegramMessageService implements IMessagingPlatform {
     );
     const res = await fetch(`${this.base}/sendMessage`, {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: to,
@@ -91,6 +94,7 @@ export class TelegramMessageService implements IMessagingPlatform {
     );
     const res = await fetch(`${this.base}/editMessageText`, {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: to,
@@ -103,6 +107,11 @@ export class TelegramMessageService implements IMessagingPlatform {
     // Telegram returns 400 "message is not modified" on a no-op edit — ignore.
     if (!res.ok) {
       const err = await res.text().catch(() => "");
+      if (res.status === 429 || res.status >= 500) {
+        throw new Error(
+          `Telegram editMessageText failed ${res.status}: ${err}`,
+        );
+      }
       console.warn(`Telegram editMessageText ${res.status}: ${err}`);
     }
   }
@@ -113,6 +122,7 @@ export class TelegramMessageService implements IMessagingPlatform {
   ): Promise<void> {
     await fetch(`${this.base}/answerCallbackQuery`, {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         callback_query_id: callbackQueryId,

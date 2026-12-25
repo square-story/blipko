@@ -7,7 +7,9 @@ import {
 import { mergeTelegramUser } from "./mergeTelegramUser";
 
 export class PrismaUserRepository implements IUserRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient | Prisma.TransactionClient,
+  ) {}
 
   async create(data: CreateUserDTO): Promise<User> {
     return this.prisma.user.create({
@@ -92,33 +94,44 @@ export class PrismaUserRepository implements IUserRepository {
     token: string,
     telegramId: string,
   ): Promise<User | null> {
-    return this.prisma.$transaction(
-      async (tx) => {
-        const linkToken = await tx.telegramLinkToken.findUnique({
-          where: { token },
-        });
-        if (!linkToken || linkToken.expiresAt < new Date()) return null;
-        const webUserId = linkToken.userId;
+    const link = async (tx: Prisma.TransactionClient) => {
+      const candidate = await tx.telegramLinkToken.findUnique({
+        where: { token },
+      });
+      if (!candidate) return null;
+      const webUserId = candidate.userId;
+      // Serialize concurrent claims, and recheck the token after waiting.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${webUserId}
+        OR "telegramId" = ${telegramId} ORDER BY id FOR UPDATE`;
+      const claimed = await tx.telegramLinkToken.deleteMany({
+        where: { token, userId: webUserId, expiresAt: { gt: new Date() } },
+      });
+      if (!claimed.count) return null;
 
-        // If this Telegram id already belongs to a separate (Telegram-only) user
-        // — e.g. the user messaged the bot before linking — merge it into the web
-        // account instead of leaving two split rows. Otherwise just assign it.
-        const botUser = await tx.user.findFirst({
-          where: { telegramId, id: { not: webUserId } },
-        });
-        if (botUser) {
-          await mergeTelegramUser(tx, botUser.id, webUserId, telegramId);
-        } else {
-          await tx.user.update({
-            where: { id: webUserId },
-            data: { telegramId },
-          });
-        }
+      const target = await tx.user.findUnique({ where: { id: webUserId } });
+      if (!target || (target.telegramId && target.telegramId !== telegramId))
+        return null;
+      const source = await tx.user.findUnique({ where: { telegramId } });
+      if (source && source.id !== webUserId) {
+        if (!(await mergeTelegramUser(tx, source.id, webUserId, telegramId)))
+          return null;
+      }
 
-        await tx.telegramLinkToken.delete({ where: { token } });
-        return tx.user.findUnique({ where: { id: webUserId } });
-      },
-      { timeout: 30000 },
-    ); // merge does several sequential writes; raise from the 5s default
+      // Budget setup has already committed. The extras screen (CSV import,
+      // first expense) is optional, even if the browser never regains focus.
+      return tx.user.update({
+        where: { id: webUserId },
+        data: {
+          telegramId,
+          ...(target.onboardingStep === "extras" && {
+            hasOnboarded: true,
+            onboardingStep: null,
+          }),
+        },
+      });
+    };
+    return "$transaction" in this.prisma
+      ? this.prisma.$transaction(link, { timeout: 30_000 })
+      : link(this.prisma);
   }
 }
