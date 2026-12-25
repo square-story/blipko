@@ -1,5 +1,6 @@
 "use client";
 
+import { localeForCurrency } from "@/lib/budget";
 import { useState, useTransition } from "react";
 import { FirstExpense } from "@/components/first-expense";
 import type { BucketOverview } from "@/lib/actions/budget";
@@ -33,9 +34,11 @@ export function SetupExtras({
   initialReceipt,
   buckets,
   offerFirstExpense,
+  trackedBalance,
 }: {
   buckets: BucketOverview[];
   offerFirstExpense: boolean;
+  trackedBalance: number | null;
   categories: CategoryStat[];
   incomeCategories: IncomeCategoryOption[];
   currency: string;
@@ -84,6 +87,7 @@ export function SetupExtras({
             categories={categories}
             currency={currency}
             buckets={buckets}
+            trackedBalance={trackedBalance}
             onSaving={setSaving}
             saving={saving}
             onBack={() => setLogging(false)}
@@ -101,6 +105,13 @@ export function SetupExtras({
               <DialogDescription>
                 Choose where to start, or skip straight to your dashboard.
               </DialogDescription>
+              {trackedBalance !== null && (
+                <p className="text-sm font-medium">
+                  Tracked balance <span data-money>{new Intl.NumberFormat(localeForCurrency(currency), {
+                    currency, style:"currency", trailingZeroDisplay:"stripIfInteger",
+                  }).format(trackedBalance)}</span>
+                </p>
+              )}
             </DialogHeader>
             <div className={linking ? "hidden" : "min-w-0"}>
               <ImportWizard

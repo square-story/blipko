@@ -234,6 +234,9 @@ test("sample spending stays local, goals persist and monthly bills require appro
     await expect(dialog.getByText(/4 monthly deposits/)).toBeVisible();
     await checkWidth();
     await button("Quick setup").click();
+    await expect(dialog.getByText(/Tracked balance/)).toContainText(
+      "10,000.25",
+    );
     await button("Log your first expense").click();
     expect(await db.budgetConfig.findUnique({ where })).toMatchObject({
       needsPct: 50,
@@ -260,7 +263,11 @@ test("sample spending stays local, goals persist and monthly bills require appro
     await button("Log your first expense").click();
     await button("Auto ride").click();
     await dialog.getByLabel("Amount (INR)").fill("75");
+    await expect(dialog.getByText(/Balance after this purchase/)).toContainText(
+      "9,925.25",
+    );
     await button("Save expense").click();
+    await expect(dialog.getByText(/Tracked balance/)).toContainText("9,925.25");
     await expect(button("Go to dashboard")).toBeVisible();
     await expect(button("Log your first expense")).toBeHidden();
     expect(await db.expense.findFirstOrThrow({ where })).toMatchObject({
