@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table/data-table";
 import { DataTableViewOptions } from "@/components/data-table/data-table-view-options";
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header";
-import { toast } from "@/lib/toast";
+
 import { EditExpenseModal } from "../expenses/_components/edit-expense-modal";
 import { EditIncomeModal } from "../income/_components/edit-income-modal";
 import { ExpenseRowActions } from "../expenses/_components/expense-row-actions";
@@ -19,7 +19,7 @@ import type { CategoryStat } from "@/lib/actions/categories";
 import type { IncomeCategoryOption } from "@/lib/actions/income";
 import type { LedgerRow } from "@/lib/transaction-ledger";
 import { transactionLink, type TransactionParams } from "./legacy-link";
-import { deleteSelectedTransactions } from "./delete-selected";
+import { removeWithUndo } from "./remove-with-undo";
 
 type Categories = {categories: CategoryStat[]; incomeCategories: IncomeCategoryOption[]};
 type Type = LedgerRow["type"];
@@ -97,12 +97,8 @@ export function LedgerTable({rows,categories,incomeCategories,params,page,perPag
       <DataTableViewOptions table={table}/>
     </div>
     <DataTable table={table} actionBar={<ConfirmDialog title={`Delete ${selected.length} selected transactions?`} description="The selected transactions will be removed from your history." trigger={<Button variant="destructive" disabled={busy}>Delete selected</Button>} onConfirm={()=>start(async()=>{
-      try {
-        if (!(await deleteSelectedTransactions(selected))) throw new Error();
-        table.resetRowSelection();
-        toast.success("Transactions deleted");
-        router.refresh();
-      } catch { toast.error("Could not delete selected transactions"); }
+      await removeWithUndo(selected, () => router.refresh());
+      table.resetRowSelection();
     })}/>}/>
   </div>;
 }
