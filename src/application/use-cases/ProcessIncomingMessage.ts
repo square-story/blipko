@@ -87,6 +87,7 @@ export interface ProcessIncomingMessageOutput {
 
 export type PreparedMessage =
   | { kind: "link"; platformUserId: string; token: string }
+  | { kind: "limited"; platformUserId: string }
   | { kind: "unlinked"; platformUserId: string }
   | { kind: "pre" | "post"; context: ProcessContext };
 
@@ -299,6 +300,7 @@ export class ProcessIncomingMessageUseCase {
   // Read and parse before taking a database connection for the write transaction.
   async prepare(
     payload: ProcessIncomingMessageInput,
+    reserveAi?: (userId: string) => Promise<boolean>,
   ): Promise<PreparedMessage> {
     const { platformUserId } = payload;
     const token = payload.textMessage.trim().match(/^\/start\s+(\S+)$/i)?.[1];
@@ -366,8 +368,14 @@ export class ProcessIncomingMessageUseCase {
     // A phrase the user has already corrected once needs no model: the answer
     // is in CategoryMemory, and parsing "chai 30" again costs ~2k input tokens
     // and a round-trip to rebuild it. Everything else goes to the parser.
+    const remembered = await this.rememberedExpense(
+      user.id,
+      payload.textMessage,
+    );
+    if (!remembered && reserveAi && !(await reserveAi(user.id)))
+      return { kind: "limited", platformUserId };
     const batch =
-      (await this.rememberedExpense(user.id, payload.textMessage)) ??
+      remembered ??
       (await this.aiParser.parseText(payload.textMessage, {
         categories,
         incomeCategories: incomeCategories.map((c) => c.name),
@@ -417,6 +425,15 @@ export class ProcessIncomingMessageUseCase {
         : "Couldn't link this account. Check that Telegram isn't connected to another account, then open a fresh link from your dashboard.";
       await this.messageService.sendMessage({
         to: platformUserId,
+        body: response,
+      });
+      return { response, parsed: unknown };
+    }
+    if (prepared.kind === "limited") {
+      const response =
+        "Daily AI limit reached. Try again after midnight UTC. You can still use /status, /report and the dashboard.";
+      await this.messageService.sendMessage({
+        to: prepared.platformUserId,
         body: response,
       });
       return { response, parsed: unknown };

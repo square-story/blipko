@@ -1,3 +1,4 @@
+import { recordTokenUsage } from "./usage";
 import { GoogleGenAI, Type, Schema } from "@google/genai";
 import { IAiParser, ParseContext } from "../../domain/services/IAiParser";
 import {
@@ -123,6 +124,11 @@ export class GeminiParser implements IAiParser {
       },
     });
 
+    recordTokenUsage(
+      this.modelName,
+      response?.usageMetadata?.promptTokenCount,
+      response?.usageMetadata?.candidatesTokenCount,
+    );
     log.info("parse.done", {
       model: this.modelName,
       latencyMs: Date.now() - startedAt,

@@ -32,6 +32,7 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
 
   beforeAll(async () => {
     vi.stubEnv("DATABASE_URL", url!);
+    vi.stubEnv("AI_DAILY_MESSAGE_LIMIT", "5");
     vi.stubEnv("TELEGRAM_WEBHOOK_SECRET", "test-secret");
     for (const key of [
       "TELEGRAM_BOT_TOKEN",
@@ -130,6 +131,69 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
     expect(res.status).toHaveBeenCalledWith(200);
     return res.json.mock.calls[0][0];
   }
+
+  it("serializes quota reservations and reuses retries across the daily limit", async () => {
+    const { reserveAiMessage } =
+      await import("../../data/repositories/aiQuota");
+    const u = await user();
+    const used = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        reserveAiMessage(db, u.id, String(i), 3),
+      ),
+    );
+    expect(used.filter((n) => n !== null).sort()).toEqual([1, 2, 3]);
+    const where = { userId: u.id };
+    const { updateKeys } = await db.aiDailyUsage.findUniqueOrThrow({ where });
+    expect(await reserveAiMessage(db, u.id, updateKeys[0]!, 3)).toBe(3);
+    await db.aiDailyUsage.update({
+      where,
+      data: { day: new Date("2020-01-01") },
+    });
+    expect(await reserveAiMessage(db, u.id, "today", 3)).toBe(1);
+    expect(await reserveAiMessage(db, u.id, "disabled", 0)).toBeNull();
+  });
+
+  it("blocks text and voice before provider calls but leaves commands and other accounts available", async () => {
+    const u = await user();
+    const { reserveAiMessage } =
+      await import("../../data/repositories/aiQuota");
+    for (let i = 0; i < 5; i++) await reserveAiMessage(db, u.id, String(i), 5);
+    const { ProcessVoiceMessageUseCase } =
+      await import("../../application/use-cases/ProcessVoiceMessage");
+    const voice = vi
+      .spyOn(ProcessVoiceMessageUseCase.prototype, "transcribe")
+      .mockResolvedValue("chai 30");
+    try {
+      expect((await webhook(message(u.telegramId))).data.response).toContain(
+        "Daily AI limit",
+      );
+      const audio = (id: number) => ({
+        update_id: nextId++,
+        message: { chat: { id }, message_id: 7, voice: { file_id: "abc" } },
+      });
+      expect(
+        (await webhook(audio(Number(u.telegramId)))).data.response,
+      ).toContain("Daily AI limit");
+      await webhook(audio(nextId++));
+      expect(voice).not.toHaveBeenCalled();
+      expect(
+        (await webhook(message(u.telegramId, "/status"))).data.intent,
+      ).toBe("STATUS");
+      expect(parse).not.toHaveBeenCalled();
+      const other = await user();
+      await webhook(audio(Number(other.telegramId)));
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          await db.aiDailyUsage.findUniqueOrThrow({
+            where: { userId: other.id },
+          })
+        ).updateKeys,
+      ).toHaveLength(1);
+    } finally {
+      voice.mockRestore();
+    }
+  });
 
   it("isolates two chats with equal incoming and confirmation IDs and tolerates concurrent retries", async () => {
     const a = await user(),

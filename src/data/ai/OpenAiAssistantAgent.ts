@@ -1,3 +1,4 @@
+import { recordTokenUsage } from "./usage";
 import OpenAI from "openai";
 import {
   AssistantAnswer,
@@ -86,6 +87,11 @@ Style: short and skimmable for Telegram. *bold* for key numbers, no preamble, no
             : {}),
         },
         { timeout: 20000, ...(ctx.signal && { signal: ctx.signal }) },
+      );
+      recordTokenUsage(
+        this.model,
+        response.usage?.prompt_tokens,
+        response.usage?.completion_tokens,
       );
       inputTokens += response.usage?.prompt_tokens ?? 0;
       outputTokens += response.usage?.completion_tokens ?? 0;

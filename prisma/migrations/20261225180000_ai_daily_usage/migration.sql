@@ -1,0 +1,5 @@
+CREATE TABLE "AiDailyUsage" (
+    "userId" TEXT NOT NULL PRIMARY KEY REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "day" DATE NOT NULL,
+    "updateKeys" TEXT[] NOT NULL
+);
