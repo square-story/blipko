@@ -174,6 +174,7 @@ export class ProcessIncomingMessageUseCase {
         budgetConfigRepository,
         incomeRepository,
         messageService,
+        recurringRuleRepository,
       ),
       new RecurringConfirmProcessor(
         recurringRuleRepository,
@@ -196,6 +197,7 @@ export class ProcessIncomingMessageUseCase {
         budgetConfigRepository,
         incomeRepository,
         messageService,
+        recurringRuleRepository,
       ),
       // "balance 12400" and its bal: gap buttons. Needs the pending repo to
       // stage the gap, the same rule as the carry processors.
@@ -246,6 +248,7 @@ export class ProcessIncomingMessageUseCase {
         budgetConfigRepository,
         incomeRepository,
         messageService,
+        recurringRuleRepository,
       ),
       new UndoProcessor(
         expenseRepository,
@@ -270,6 +273,7 @@ export class ProcessIncomingMessageUseCase {
         incomeRepository,
         boxRepository,
         messageService,
+        recurringRuleRepository,
       ),
       new IncomeProcessor(
         incomeRepository,

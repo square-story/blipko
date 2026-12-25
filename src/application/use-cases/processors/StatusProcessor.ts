@@ -1,3 +1,5 @@
+import { upcomingBills } from "../../../utils/upcomingBills";
+import { IRecurringRuleRepository } from "../../../domain/repositories/IRecurringRuleRepository";
 import { Bucket } from "@prisma/client";
 import {
   MessageProcessor,
@@ -32,6 +34,7 @@ export class StatusProcessor implements MessageProcessor {
     private readonly budgetConfigRepository: IBudgetConfigRepository,
     private readonly incomeRepository: IIncomeRepository,
     private readonly messageService: IMessagingPlatform,
+    private readonly recurring?: IRecurringRuleRepository,
   ) {}
 
   canHandle(context: ProcessContext): boolean {
@@ -48,8 +51,19 @@ export class StatusProcessor implements MessageProcessor {
     const config =
       (await this.budgetConfigRepository.findByUserId(user.id)) ??
       DEFAULT_SPLIT;
-    const { start, end } = currentBudgetPeriod(user.payday);
-    const { day, daysInPeriod, remainingDays } = periodDayInfo(user.payday);
+    const now = new Date();
+    const { start, end } = currentBudgetPeriod(user.payday, now, user.timezone);
+    const reserved = upcomingBills(
+      (await this.recurring?.findByUserId(user.id)) ?? [],
+      now,
+      end,
+      user.timezone,
+    );
+    const { day, daysInPeriod, remainingDays } = periodDayInfo(
+      user.payday,
+      now,
+      user.timezone,
+    );
     // Gross is what landed; earned drives the budget. Showing only one of them
     // makes the other look wrong — "I got 69k, why is my budget 62k?"
     const [loggedIncome, earnedIncome, carriedIncome] = await Promise.all([
@@ -91,9 +105,15 @@ export class StatusProcessor implements MessageProcessor {
         `${meta.emoji} ${meta.label}  ${progressBar(pct)}  ${formatMoney(spent)} / ${formatMoney(budget)}  ${suffix}`,
       );
 
+      if (reserved[bucket])
+        lines.push(
+          `   ${formatMoney(reserved[bucket])} reserved for upcoming bills`,
+        );
       // Safe daily spend only for the spending buckets that still have room.
       if (bucket !== "SAVINGS" && remaining > 0) {
-        const perDay = Math.floor(remaining / remainingDays);
+        const perDay = Math.floor(
+          Math.max(0, remaining - reserved[bucket]) / remainingDays,
+        );
         dailyParts.push(`${meta.label} ${formatMoney(perDay)}/day`);
       }
     }

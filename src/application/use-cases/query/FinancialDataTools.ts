@@ -1,3 +1,4 @@
+import { upcomingBills } from "../../../utils/upcomingBills";
 import { recurringScheduleLabel } from "../../../utils/recurringSchedule";
 import { Bucket, User } from "@prisma/client";
 import {
@@ -324,19 +325,24 @@ export class FinancialDataTools implements IFinancialDataTools {
       amount: formatMoney(amount),
       bucket,
       verdict,
+      reservedForBills: formatMoney(cycle.reserved[bucket]),
       remainingBefore: money(remainingBefore),
       remainingAfter: money(remainingAfter),
       daysLeft: days,
       safeDailyBefore: formatMoney(safeDaily(remainingBefore, days)),
       safeDailyAfter: formatMoney(safeDaily(remainingAfter, days)),
-      reason: affordabilityReason(
-        verdict,
-        bucket,
-        budget,
-        remainingBefore,
-        remainingAfter,
-        days,
-      ),
+      reason:
+        (cycle.reserved[bucket]
+          ? `Upcoming bills reserve ${formatMoney(cycle.reserved[bucket])}. `
+          : "") +
+        affordabilityReason(
+          verdict,
+          bucket,
+          budget,
+          remainingBefore,
+          remainingAfter,
+          days,
+        ),
     };
   }
 
@@ -357,12 +363,15 @@ export class FinancialDataTools implements IFinancialDataTools {
     // Two different numbers on purpose: incomeLogged is what actually landed
     // (what the model should quote), incomeEarned is what the budget is built on.
     // A refund shows up in the first and not the second.
-    const [incomeLogged, incomeEarned, incomeCarried] = await Promise.all([
-      this.incomeRepository.sumForMonth(user.id, start, end),
-      this.incomeRepository.sumEarnedForMonth(user.id, start, end),
-      this.incomeRepository.sumCarryForMonth(user.id, start, end),
-    ]);
+    const [incomeLogged, incomeEarned, incomeCarried, rules] =
+      await Promise.all([
+        this.incomeRepository.sumForMonth(user.id, start, end),
+        this.incomeRepository.sumEarnedForMonth(user.id, start, end),
+        this.incomeRepository.sumCarryForMonth(user.id, start, end),
+        this.recurringRuleRepository.findByUserId(user.id),
+      ]);
     return {
+      reserved: upcomingBills(rules, now, end, tz),
       tz,
       config,
       start,
@@ -391,7 +400,11 @@ export class FinancialDataTools implements IFinancialDataTools {
       cycle.start,
       cycle.end,
     );
-    return { budget, spent, remaining: budget - spent };
+    return {
+      budget,
+      spent,
+      remaining: budget - spent - cycle.reserved[bucket],
+    };
   }
 
   private async bucketStatus(
@@ -405,11 +418,16 @@ export class FinancialDataTools implements IFinancialDataTools {
       cycle,
     );
     const pct = pctSpent(spent, budget);
-    const status = bucketStatusOf(spent, budget, pct);
+    const status = bucketStatusOf(
+      spent + cycle.reserved[bucket],
+      budget,
+      pctSpent(spent + cycle.reserved[bucket], budget),
+    );
     return {
       bucket,
       budget: formatMoney(budget),
       spent: formatMoney(spent),
+      reservedForBills: formatMoney(cycle.reserved[bucket]),
       remaining: money(remaining),
       pct,
       safeDaily: formatMoney(safeDaily(remaining, cycle.remainingDays)),
@@ -485,6 +503,7 @@ export class FinancialDataTools implements IFinancialDataTools {
 
 // Cycle-wide numbers, loaded once and threaded through the per-bucket helpers.
 interface CycleFigures {
+  reserved: Record<Bucket, number>;
   tz: string;
   config: { needsPct: number; wantsPct: number; savingsPct: number };
   start: Date;
@@ -567,7 +586,7 @@ function lastDayOf(end: Date, tz: string): string {
 
 function safeDaily(remaining: number, days: number): number {
   if (remaining <= 0 || days <= 0) return 0;
-  return remaining / days;
+  return Math.floor(remaining / days);
 }
 
 function bucketStatusOf(

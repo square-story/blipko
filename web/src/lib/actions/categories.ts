@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { upcomingBills } from "@/lib/upcoming-bills";
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -643,6 +644,7 @@ export async function deleteUnusedCategories(
 }
 
 export type CategoryDetail = CategoryStat & {
+  reserved: number;
   periodLabel: string;
   periodStart: Date;
   periodEnd: Date; // exclusive
@@ -682,7 +684,10 @@ export async function getCategoryDetail(
   const { day, daysInPeriod, remainingDays } = zonedPeriodDayInfo(payday, tz);
   const prev = zonedPreviousCycles(payday, 1, tz)[0];
 
-  const [rows, prevAgg] = await Promise.all([
+  const [rules, rows, prevAgg] = await Promise.all([
+    prisma.recurringRule.findMany({
+      where: { userId, categoryId: id, kind: "EXPENSE", isActive: true },
+    }),
     prisma.expense.findMany({
       where: {
         userId,
@@ -752,6 +757,10 @@ export async function getCategoryDetail(
     day,
     daysInPeriod,
     remainingDays,
+    reserved: Object.values(upcomingBills(rules, new Date(), end, tz)).reduce(
+      (a, b) => a + b,
+      0,
+    ),
     txnCount: rows.length,
     avgTxn: rows.length > 0 ? spend / rows.length : 0,
     // Rows are ordered by amount, so the first one is the biggest hit.

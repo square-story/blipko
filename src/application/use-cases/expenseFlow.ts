@@ -1,3 +1,5 @@
+import { upcomingBills } from "../../utils/upcomingBills";
+import { IRecurringRuleRepository } from "../../domain/repositories/IRecurringRuleRepository";
 import { Bucket, Expense, ExpenseSource, User } from "@prisma/client";
 import { IExpenseRepository } from "../../domain/repositories/IExpenseRepository";
 import { ICategoryRepository } from "../../domain/repositories/ICategoryRepository";
@@ -17,6 +19,7 @@ import {
 } from "./budgetMath";
 
 export interface ExpenseFlowDeps {
+  recurring?: IRecurringRuleRepository | undefined;
   expenseRepository: IExpenseRepository;
   categoryRepository: ICategoryRepository;
   budgetConfigRepository: IBudgetConfigRepository;
@@ -79,7 +82,7 @@ export function buildBucketBudgetLine(
   remaining: number,
   budget: number,
   remainingDays: number,
-  opts?: { compact?: boolean },
+  opts?: { compact?: boolean; reserved?: number },
 ): string {
   const meta = BUCKET_META[bucket];
   if (opts?.compact) {
@@ -92,8 +95,12 @@ export function buildBucketBudgetLine(
     }
     return `🟠 ${meta.label}: ${formatMoney(-remaining)} past budget`;
   }
-  const safeDaily = Math.max(0, remaining) / Math.max(1, remainingDays);
-  return `${meta.emoji} ${meta.label}: ${formatMoney(remaining)} left of ${formatMoney(budget)} · ${formatMoney(safeDaily)}/day safe`;
+  const reserved = opts?.reserved ?? 0;
+  const safeDaily = Math.floor(
+    Math.max(0, remaining - reserved) / Math.max(1, remainingDays),
+  );
+  const held = reserved ? ` · ${formatMoney(reserved)} reserved for bills` : "";
+  return `${meta.emoji} ${meta.label}: ${formatMoney(remaining)} left of ${formatMoney(budget)}${held} · ${formatMoney(safeDaily)}/day safe`;
 }
 
 // Resolve a category name to a leaf id + label for a user, creating it if new.
@@ -217,7 +224,14 @@ export async function recordExpenseAndReply(
   const { expense, categoryLabel, createdCategory, bucket } =
     await recordExpense(deps, args);
 
-  const { start, end } = currentBudgetPeriod(user.payday);
+  const now = new Date();
+  const { start, end } = currentBudgetPeriod(user.payday, now, user.timezone);
+  const reserved = upcomingBills(
+    (await deps.recurring?.findByUserId(user.id)) ?? [],
+    now,
+    end,
+    user.timezone,
+  );
 
   // Per-category budget line (only when the expense landed on a leaf category).
   let categoryLine: string | null = null;
@@ -258,13 +272,15 @@ export async function recordExpenseAndReply(
   );
   const budget = bucketBudget(income, config, bucket);
   const remaining = budget - spent;
-  const { remainingDays } = periodDayInfo(user.payday);
+  const { remainingDays } = periodDayInfo(user.payday, now, user.timezone);
 
   const response = [
     buildExpenseLine(bucket, categoryLabel, amount),
     categoryLine,
     createdCategory ? NEW_CATEGORY_LINE : null,
-    buildBucketBudgetLine(bucket, remaining, budget, remainingDays),
+    buildBucketBudgetLine(bucket, remaining, budget, remainingDays, {
+      reserved: reserved[bucket],
+    }),
   ]
     .filter(Boolean)
     .join("\n");
