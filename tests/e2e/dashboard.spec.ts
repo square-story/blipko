@@ -535,3 +535,24 @@ test("correct and restore an individual transaction", async ({ page }) => {
     (await db.expense.findUniqueOrThrow({ where: { id: entry.id } })).isDeleted,
   ).toBe(false);
 });
+
+test("Transactions opens CSV tools and keeps the current search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/dashboard/transactions?search=Coffee");
+  await page.getByRole("link", { name: "Import CSV", exact: true }).click();
+  const tools = page.getByRole("region", { name: "CSV tools" });
+  await expect(
+    tools.getByText(/Drop or choose a bank statement/),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Export CSV", exact: true }).click();
+  await expect(
+    tools.getByRole("button", { name: "Download transactions CSV" }),
+  ).toBeVisible();
+  await tools.getByRole("link", { name: "Close CSV tools" }).click();
+  await expect(tools).toBeHidden();
+  await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue(
+    "Coffee",
+  );
+});
