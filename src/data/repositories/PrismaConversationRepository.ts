@@ -1,3 +1,4 @@
+import { chatCutoff } from "../../utils/chatRetention";
 import { Prisma } from "@prisma/client";
 import { TxClient } from "../../domain/repositories/UnitOfWork";
 import { prisma } from "../prisma/client";
@@ -13,7 +14,7 @@ export class PrismaConversationRepository implements IConversationRepository {
 
   async getRecent(userId: string, limit: number): Promise<ConversationTurn[]> {
     const rows = await this.db.conversationMessage.findMany({
-      where: { userId },
+      where: { userId, createdAt: { gt: chatCutoff() } },
       orderBy: { seq: "desc" },
       take: limit,
       select: {
