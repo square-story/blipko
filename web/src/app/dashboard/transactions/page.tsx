@@ -86,7 +86,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Tra
         {type !== "all" && <input type="hidden" name="type" value={type}/>}
         {filters.sort && <input type="hidden" name="sort" value={filters.sort}/>}
         <input type="hidden" name="perPage" value={perPage}/>
-        <label className="col-span-2 grid gap-1 text-xs">Search<Input className="h-10 w-full sm:w-48" type="search" name="search" defaultValue={filters.search} placeholder="Search transactions"/></label>
+        <label className="col-span-2 grid gap-1 text-xs">Search<Input className="h-10 w-full sm:h-9 sm:w-48" type="search" name="search" defaultValue={filters.search} placeholder="Search transactions"/></label>
         <label className="grid gap-1 text-xs">From<DatePicker label="From" name="from" defaultValue={from ? zonedYmd(from,user.timezone) : ""}/></label>
         <label className="grid gap-1 text-xs">To<DatePicker label="To" name="to" defaultValue={to ? zonedYmd(to,user.timezone) : ""}/></label>
         <label className="col-span-2 grid max-w-full gap-1 text-xs">Category
