@@ -226,10 +226,15 @@ export async function markOnboardingComplete(): Promise<{ success: boolean }> {
   const session = await auth();
   if (!session?.user?.id) return { success: false };
 
-  await prisma.user.update({
-    where: { id: session.user.id, onboardingStep: "extras" },
+  // Telegram may already have finished setup while this dialog was open.
+  const { count } = await prisma.user.updateMany({
+    where: {
+      id: session.user.id,
+      OR: [{ onboardingStep: "extras" }, { hasOnboarded: true }],
+    },
     data: { hasOnboarded: true, onboardingStep: null },
   });
+  if (!count) return { success: false };
 
   revalidatePath("/dashboard");
   return { success: true };

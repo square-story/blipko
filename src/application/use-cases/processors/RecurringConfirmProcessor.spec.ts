@@ -57,6 +57,7 @@ describe("RecurringConfirmProcessor", () => {
 
   it("yes → posts the rule for this month and marks it posted", async () => {
     await processor.process({
+      user: { id: "u1" },
       platformUserId: "123",
       textMessage: "rec:rr1:yes",
     } as any);
@@ -77,6 +78,7 @@ describe("RecurringConfirmProcessor", () => {
 
   it("no → marks posted without creating anything", async () => {
     await processor.process({
+      user: { id: "u1" },
       platformUserId: "123",
       textMessage: "rec:rr1:no",
     } as any);
@@ -95,6 +97,7 @@ describe("RecurringConfirmProcessor", () => {
   it("handles an expired/missing rule gracefully", async () => {
     recurringRuleRepository.findById.mockResolvedValue(null);
     await processor.process({
+      user: { id: "u1" },
       platformUserId: "123",
       textMessage: "rec:gone:yes",
     } as any);

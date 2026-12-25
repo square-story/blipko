@@ -1,4 +1,4 @@
-import { Bucket, Expense, Prisma, PrismaClient } from "@prisma/client";
+import { Bucket, Expense, Prisma } from "@prisma/client";
 import {
   CreateExpenseDTO,
   UpdateExpenseDTO,
@@ -9,7 +9,7 @@ import {
 import { TxClient } from "../../domain/repositories/UnitOfWork";
 
 export class PrismaExpenseRepository implements IExpenseRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async create(data: CreateExpenseDTO, tx?: TxClient): Promise<Expense> {
     return (tx ?? this.prisma).expense.create({

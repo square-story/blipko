@@ -1,3 +1,4 @@
+import { PrismaUserRepository } from "../../src/data/repositories/PrismaUserRepository";
 import { test, expect } from "@playwright/test";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
@@ -117,6 +118,9 @@ test("quick setup, optional statement review, and a scoped fresh start", async (
       where: { id: userId },
       data: { telegramId: `test-${token}`, balanceAnchor: 100 },
     });
+    await db.processedMessage.create({
+      data: { userId, messageId: token, replies: [{ body: "pending" }] },
+    });
     await page.goto("/dashboard/account");
     const reset = page.getByRole("button", { name: "Start over", exact: true });
     await reset.click();
@@ -141,6 +145,9 @@ test("quick setup, optional statement review, and a scoped fresh start", async (
     ]) {
       expect(await table.count({ where })).toBe(0);
     }
+    expect(
+      await db.processedMessage.findUnique({ where: { messageId: token } }),
+    ).toMatchObject({ replies: null, userId: null });
     expect(await db.category.count({ where: { userId: otherId } })).toBe(1);
     expect(await db.user.findUnique({ where: { id: userId } })).toMatchObject({
       hasOnboarded: false,
@@ -159,6 +166,7 @@ test("quick setup, optional statement review, and a scoped fresh start", async (
     await expect(dialog).not.toBeVisible();
     expect(await db.category.count({ where })).toBe(0);
   } finally {
+    await db.processedMessage.deleteMany({ where: { messageId: token } });
     await db.user.delete({ where: { id: userId } });
     if (otherId) await db.user.delete({ where: { id: otherId } });
   }
@@ -285,8 +293,64 @@ test("sample spending stays local, goals persist and monthly bills require appro
     await button("Go to dashboard").click();
     await expect(dialog).toBeHidden();
     await page.goto("/dashboard/account/data");
+    // Let the account page finish its initial server action before removing the session.
+    await expect(
+      page.getByRole("button", { name: "Download transactions CSV" }),
+    ).toBeEnabled();
     await expect(page.getByText("Last import completed")).toBeVisible();
     await expect(page.getByText("Possible monthly bills")).toBeHidden();
+  } finally {
+    await db.user.delete({ where: { id: user.id } });
+  }
+});
+
+test("finishing the extras dialog still works when Telegram completed setup first", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const sessionToken = randomUUID();
+  const user = await db.user.create({
+    data: {
+      email: `link-${sessionToken}@example.invalid`,
+      sessions: {
+        create: { sessionToken, expires: new Date(Date.now() + 3600000) },
+      },
+    },
+  });
+  try {
+    await context.addCookies([
+      {
+        name: "authjs.session-token",
+        value: sessionToken,
+        url: baseURL!,
+        httpOnly: true,
+      },
+    ]);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/dashboard");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Monthly take-home income").fill("50000");
+    await dialog.getByRole("button", { name: "Quick setup" }).click();
+    await dialog.getByRole("button", { name: "Connect Telegram" }).click();
+    await expect(
+      dialog.getByRole("button", { name: "Open in Telegram" }),
+    ).toBeEnabled();
+    const { token } = await db.telegramLinkToken.findUniqueOrThrow({
+      where: { userId: user.id },
+    });
+    const linked = await new PrismaUserRepository(db).linkTelegramByToken(
+      token,
+      sessionToken,
+    );
+    expect(linked?.hasOnboarded).toBe(true);
+    await expect(dialog.getByText("Telegram connected")).toBeVisible({
+      timeout: 10000,
+    });
+    await dialog.getByRole("button", { name: "Go to dashboard" }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("Income This Cycle").first()).toBeVisible();
   } finally {
     await db.user.delete({ where: { id: user.id } });
   }

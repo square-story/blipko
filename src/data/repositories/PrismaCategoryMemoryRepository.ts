@@ -1,11 +1,11 @@
-import { PrismaClient } from "@prisma/client";
+import { TxClient } from "../../domain/repositories/UnitOfWork";
 import {
   CategoryMemoryHit,
   ICategoryMemoryRepository,
 } from "../../domain/repositories/ICategoryMemoryRepository";
 
 export class PrismaCategoryMemoryRepository implements ICategoryMemoryRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async findForPhrase(
     userId: string,

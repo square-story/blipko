@@ -1,4 +1,4 @@
-import { PrismaClient, RecurringRule } from "@prisma/client";
+import { RecurringRule } from "@prisma/client";
 import {
   CreateRecurringRuleDTO,
   IRecurringRuleRepository,
@@ -6,7 +6,7 @@ import {
 import { TxClient } from "../../domain/repositories/UnitOfWork";
 
 export class PrismaRecurringRuleRepository implements IRecurringRuleRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async create(data: CreateRecurringRuleDTO): Promise<RecurringRule> {
     return this.prisma.recurringRule.create({

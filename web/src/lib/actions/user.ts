@@ -1,5 +1,6 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import { auth, signOut } from "@/auth";
 import { getAllChangelogEntries } from "@/lib/changelog";
 import { isDeleteConfirmed } from "@/lib/delete-confirm";
@@ -46,10 +47,15 @@ export async function unlinkTelegram(): Promise<{ success: boolean }> {
   const session = await auth();
   if (!session?.user?.id) return { success: false };
 
-  await prisma.user.update({
-    where: { id: session.user.id },
-    data: { telegramId: null },
-  });
+  const userId = session.user.id;
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { telegramId: null } }),
+    prisma.telegramLinkToken.deleteMany({ where: { userId } }),
+    prisma.processedMessage.updateMany({
+      where: { userId },
+      data: { replies: Prisma.DbNull, userId: null },
+    }),
+  ]);
 
   revalidatePath("/dashboard/account");
   return { success: true };

@@ -1,11 +1,12 @@
-import { BudgetConfig, PrismaClient } from "@prisma/client";
+import { TxClient } from "../../domain/repositories/UnitOfWork";
+import { BudgetConfig } from "@prisma/client";
 import {
   CreateBudgetConfigDTO,
   IBudgetConfigRepository,
 } from "../../domain/repositories/IBudgetConfigRepository";
 
 export class PrismaBudgetConfigRepository implements IBudgetConfigRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async create(data: CreateBudgetConfigDTO): Promise<BudgetConfig> {
     return this.prisma.budgetConfig.create({

@@ -24,6 +24,7 @@ describe("ConfirmBucketProcessor", () => {
     parseLogRepository = {
       findById: vi.fn().mockResolvedValue({
         id: "log1",
+        userId: user.id,
         rawText: "chai 30",
         parsed: { amount: 30, category: "chai", confidence: 0.4 },
       }),
@@ -97,6 +98,7 @@ describe("ConfirmBucketProcessor", () => {
   it("threads the batchId from the staged parse into the expense", async () => {
     parseLogRepository.findById.mockResolvedValue({
       id: "log1",
+      userId: user.id,
       rawText: "chai 30",
       batchId: "b1",
       parsed: { amount: 30, category: "chai", confidence: 0.4 },

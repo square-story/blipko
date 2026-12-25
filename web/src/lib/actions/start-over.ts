@@ -32,6 +32,11 @@ export async function startOver(confirmation: string) {
             balanceAnchorAt: null,
           },
         }),
+        // Preserve duplicate protection without retaining queued financial replies.
+        prisma.processedMessage.updateMany({
+          where,
+          data: { replies: Prisma.DbNull, userId: null },
+        }),
         prisma.pendingAction.deleteMany({ where }),
         prisma.conversationMessage.deleteMany({ where }),
         prisma.recurringRule.deleteMany({ where }),

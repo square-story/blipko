@@ -72,19 +72,10 @@ describe("PrismaCategoryRepository.findByNameForUser", () => {
 describe("PrismaCategoryRepository.create", () => {
   it("returns the existing row when a concurrent write won the race", async () => {
     const raced = { id: "raced", name: "Gym", userId: "u1" };
-    const err: any = new Error("Unique constraint failed");
-    // Matches the Prisma.PrismaClientKnownRequestError shape the repo checks.
-    Object.setPrototypeOf(
-      err,
-      (await import("@prisma/client")).Prisma.PrismaClientKnownRequestError
-        .prototype,
-    );
-    err.code = "P2002";
-
     const prisma: any = {
       category: {
-        create: vi.fn().mockRejectedValue(err),
-        findUnique: vi.fn().mockResolvedValue(raced),
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(raced),
         findMany: vi.fn(),
       },
     };
@@ -97,7 +88,10 @@ describe("PrismaCategoryRepository.create", () => {
     });
 
     expect(got).toBe(raced);
-    expect(prisma.category.findUnique).toHaveBeenCalledWith({
+    expect(prisma.category.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skipDuplicates: true }),
+    );
+    expect(prisma.category.findUniqueOrThrow).toHaveBeenCalledWith({
       where: { userId_name: { userId: "u1", name: "Gym" } },
     });
   });
@@ -105,8 +99,8 @@ describe("PrismaCategoryRepository.create", () => {
   it("rethrows anything that is not a unique violation", async () => {
     const prisma: any = {
       category: {
-        create: vi.fn().mockRejectedValue(new Error("connection lost")),
-        findUnique: vi.fn(),
+        createMany: vi.fn().mockRejectedValue(new Error("connection lost")),
+        findUniqueOrThrow: vi.fn(),
         findMany: vi.fn(),
       },
     };
@@ -114,7 +108,7 @@ describe("PrismaCategoryRepository.create", () => {
     await expect(
       repo.create({ userId: "u1", name: "Gym", bucket: "WANTS" }),
     ).rejects.toThrow("connection lost");
-    expect(prisma.category.findUnique).not.toHaveBeenCalled();
+    expect(prisma.category.findUniqueOrThrow).not.toHaveBeenCalled();
   });
 });
 

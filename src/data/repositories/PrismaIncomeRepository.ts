@@ -1,4 +1,4 @@
-import { Income, PrismaClient } from "@prisma/client";
+import { Income } from "@prisma/client";
 import {
   CreateIncomeDTO,
   UpdateIncomeDTO,
@@ -8,7 +8,7 @@ import { TxClient } from "../../domain/repositories/UnitOfWork";
 import { CARRY_INCOME_CATEGORY } from "../../domain/incomeCategoryTemplate";
 
 export class PrismaIncomeRepository implements IIncomeRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async create(data: CreateIncomeDTO, tx?: TxClient): Promise<Income> {
     return (tx ?? this.prisma).income.create({

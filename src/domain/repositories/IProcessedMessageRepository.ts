@@ -1,6 +1,12 @@
-export interface IProcessedMessageRepository {
-  // Atomically records the id. Returns true if this call claimed it (first
-  // delivery), false if it was already processed — lets the caller dedup
-  // without a separate exists() check that could race under concurrent retries.
-  claim(messageId: string): Promise<boolean>;
+import { TxClient } from "./UnitOfWork";
+
+export interface IProcessedMessageRepository<Messages> {
+  isProcessed(key: string): Promise<boolean>;
+  processOnce<T>(
+    key: string,
+    telegramId: string,
+    expectedUserId: string | undefined,
+    apply: (tx: TxClient, replies: Messages) => Promise<T>,
+  ): Promise<T | undefined>;
+  deliverPending(key: string, service: Messages): Promise<void>;
 }

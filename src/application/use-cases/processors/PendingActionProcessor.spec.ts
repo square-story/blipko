@@ -289,9 +289,9 @@ describe("PendingActionProcessor", () => {
     });
   });
 
-  it("reports a failed write without claiming success", async () => {
+  it("propagates failed writes so the webhook can retry the confirmation", async () => {
     boxRepository.addEntry.mockRejectedValue(new Error("db down"));
-    const out = await p.process(ctx("act:p1:y"));
-    expect(out.response).toContain("nothing was changed");
+    await expect(p.process(ctx("act:p1:y"))).rejects.toThrow("db down");
+    expect(messageService.sendMessage).not.toHaveBeenCalled();
   });
 });

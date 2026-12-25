@@ -18,7 +18,6 @@ import { parsePendingPayload } from "../../../domain/entities/PendingAction";
 import { recordBoxEntry } from "../boxFlow";
 import { BUCKET_META, formatMoney } from "../budgetMath";
 import { logger } from "../../../utils/logger";
-import { describeError } from "../../../utils/describeError";
 
 const EXPIRED =
   "That request expired or was already handled — ask me again and I'll set it up.";
@@ -82,23 +81,9 @@ export class PendingActionProcessor implements MessageProcessor {
     );
     if (!claimed) return this.reply(platformUserId, EXPIRED, context);
 
-    try {
-      const body = await this.apply(parsed, user.id);
-      return this.reply(platformUserId, body, context);
-    } catch (error) {
-      logger.error("Failed to apply pending action", {
-        component: "assistant",
-        userId: user.id,
-        pendingActionId: pending.id,
-        kind: pending.kind,
-        err: describeError(error),
-      });
-      return this.reply(
-        platformUserId,
-        "Something went wrong applying that — nothing was changed.",
-        context,
-      );
-    }
+    // A failed write must also roll back consumption of the confirmation.
+    const body = await this.apply(parsed, user.id);
+    return this.reply(platformUserId, body, context);
   }
 
   private async apply(

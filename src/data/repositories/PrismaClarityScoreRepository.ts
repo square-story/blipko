@@ -1,8 +1,8 @@
-import { PrismaClient } from "@prisma/client";
+import { TxClient } from "../../domain/repositories/UnitOfWork";
 import { IClarityScoreRepository } from "../../domain/repositories/IClarityScoreRepository";
 
 export class PrismaClarityScoreRepository implements IClarityScoreRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: TxClient) {}
 
   async record(userId: string, cycleKey: string, score: number): Promise<void> {
     await this.prisma.clarityScore.upsert({

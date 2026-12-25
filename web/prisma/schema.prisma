@@ -129,6 +129,7 @@ model User {
 
   conversationMessages ConversationMessage[]
   pendingActions       PendingAction[]
+  pendingDeliveries    ProcessedMessage[]
   telegramLinkToken    TelegramLinkToken?
   clarityScores        ClarityScore[]
 }
@@ -302,7 +303,7 @@ model Expense {
   parseLog   ParseLog? @relation(fields: [parseLogId], references: [id])
 
   // Link to the confirmation message (for reply/undo handling)
-  confirmationMessageId String? @unique
+  confirmationMessageId String?
 
   // Groups transactions parsed from one message, for batch undo.
   batchId String?
@@ -311,6 +312,7 @@ model Expense {
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
 
+  @@unique([userId, confirmationMessageId])
   @@index([userId, date])
   @@index([userId, bucket, date])
   @@index([userId, isDeleted, date])
@@ -329,7 +331,7 @@ model Income {
   confidence Float
 
   // Link to the confirmation message (for reply/edit/undo handling)
-  confirmationMessageId String? @unique
+  confirmationMessageId String?
 
   // Groups transactions parsed from one message, for batch undo.
   batchId String?
@@ -347,6 +349,7 @@ model Income {
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
 
+  @@unique([userId, confirmationMessageId])
   @@index([userId, date])
   @@index([userId, isDeleted, date])
   @@index([userId, batchId])
@@ -480,6 +483,14 @@ model ProcessedMessage {
   id          String   @id @default(cuid())
   messageId   String   @unique
   processedAt DateTime @default(now())
+
+  // Only populated until the last Telegram reply is sent. Account deletion
+  // must also discard any undelivered financial details.
+  replies Json?
+  userId  String?
+  user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // Rolling chat history replayed to the AI. Beyond the rendered text, a turn

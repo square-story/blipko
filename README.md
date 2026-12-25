@@ -213,7 +213,10 @@ front of it. With the assistant lane switched off, the deterministic intent proc
 before.
 
 Low-confidence parses ask you to confirm the bucket with inline buttons; assistant-proposed changes ask you to
-confirm the change itself. Every Telegram message ID is recorded so duplicate deliveries are dropped.
+confirm the change itself. Each Telegram update ID is recorded in the same transaction as its financial changes.
+If processing fails, Telegram can retry the update. Replies are queued until delivered, so a retry
+after a failed send only delivers the outstanding replies. If Telegram accepts a reply but the
+connection drops before confirmation, the reply can appear twice. The ledger entry stays unique.
 
 ---
 
@@ -276,6 +279,8 @@ The dashboard needs its own env — copy `web/.env.example` → `web/.env.local`
 pnpm test:unit          # Vitest unit tests (processors, budget math, agents)
 pnpm test               # Playwright API/E2E suite (auto-starts the server)
 pnpm lint               # ESLint
+# Run against a migrated, disposable local PostgreSQL database
+BLIPKO_TEST_DATABASE_URL="$DATABASE_URL" pnpm exec vitest run src/presentation/controllers/TelegramDelivery.spec.ts
 ```
 
 ---
