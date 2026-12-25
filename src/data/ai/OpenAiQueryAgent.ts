@@ -1,3 +1,4 @@
+import { recordTokenUsage } from "./usage";
 import OpenAI from "openai";
 import {
   IFinancialQueryAgent,
@@ -54,6 +55,11 @@ export class OpenAiQueryAgent implements IFinancialQueryAgent {
         tool_choice: "auto",
       });
 
+      recordTokenUsage(
+        this.model,
+        completion.usage?.prompt_tokens,
+        completion.usage?.completion_tokens,
+      );
       const msg = completion.choices[0]?.message;
       if (!msg) throw new Error("OpenAiQueryAgent: empty completion.");
 
