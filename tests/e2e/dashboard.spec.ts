@@ -484,6 +484,9 @@ test("mixed ledger pages stay stable across tied dates on mobile", async ({
   await page.goto(
     "/dashboard/transactions?search=Pagination+fixture&perPage=10",
   );
+  await expect(
+    page.getByRole("list", { name: "Transactions", exact: true }),
+  ).toBeVisible();
   const visibleNotes = page.getByText(/^Pagination fixture \d+$/);
   await expect(visibleNotes.first()).toBeVisible();
   const first = await visibleNotes.allTextContents();

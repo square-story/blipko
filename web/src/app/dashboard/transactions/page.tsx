@@ -82,14 +82,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Tra
             </>}
         </section>
       )}
-      <form key={`filters-${transactionLink(params)}`} action="/dashboard/transactions" className="flex flex-wrap items-end gap-2">
+      <form key={`filters-${transactionLink(params)}`} action="/dashboard/transactions" className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap [&>label]:min-w-0">
         {type !== "all" && <input type="hidden" name="type" value={type}/>}
         {filters.sort && <input type="hidden" name="sort" value={filters.sort}/>}
         <input type="hidden" name="perPage" value={perPage}/>
-        <label className="grid gap-1 text-xs">Search<Input className="h-9 w-48" type="search" name="search" defaultValue={filters.search} placeholder="Search transactions"/></label>
+        <label className="col-span-2 grid gap-1 text-xs">Search<Input className="h-10 w-full sm:w-48" type="search" name="search" defaultValue={filters.search} placeholder="Search transactions"/></label>
         <label className="grid gap-1 text-xs">From<DatePicker label="From" name="from" defaultValue={from ? zonedYmd(from,user.timezone) : ""}/></label>
         <label className="grid gap-1 text-xs">To<DatePicker label="To" name="to" defaultValue={to ? zonedYmd(to,user.timezone) : ""}/></label>
-        <label className="grid max-w-full gap-1 text-xs">Category
+        <label className="col-span-2 grid max-w-full gap-1 text-xs">Category
           <Select name="categoryId" defaultValue={categoryIds || undefined}>
             <SelectTrigger aria-label="Category" className="w-full sm:w-52"><SelectValue placeholder="All categories" /></SelectTrigger>
             <SelectContent>
