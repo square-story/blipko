@@ -434,13 +434,11 @@ test("Settings exports the mixed ledger on the account’s local date and import
         Number(row[3]) === 275,
     ),
   ).toBe(true);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "export.csv",
-      mimeType: "text/csv",
-      buffer: all.bytes,
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "export.csv",
+    mimeType: "text/csv",
+    buffer: all.bytes,
+  });
   await expect(page.getByText("Already logged?", { exact: true })).toHaveCount(
     all.rows.length - 1,
   );
@@ -502,4 +500,25 @@ test("mixed ledger pages stay stable across tied dates on mobile", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("Transactions opens CSV tools and keeps the current search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/dashboard/transactions?search=Coffee");
+  await page.getByRole("link", { name: "Import CSV", exact: true }).click();
+  const tools = page.getByRole("region", { name: "CSV tools" });
+  await expect(
+    tools.getByText(/Drop or choose a bank statement/),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Export CSV", exact: true }).click();
+  await expect(
+    tools.getByRole("button", { name: "Download transactions CSV" }),
+  ).toBeVisible();
+  await tools.getByRole("link", { name: "Close CSV tools" }).click();
+  await expect(tools).toBeHidden();
+  await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue(
+    "Coffee",
+  );
 });
