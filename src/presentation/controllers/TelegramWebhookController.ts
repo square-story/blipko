@@ -178,7 +178,9 @@ export class TelegramWebhookController {
   }
 
   async handleWebhook(req: Request, res: Response, next: NextFunction) {
-    return aiScope.run({}, () => this.processUpdate(req, res, next));
+    return aiScope.run({ inputTokens: 0, outputTokens: 0 }, () =>
+      this.processUpdate(req, res, next),
+    );
   }
 
   private async processUpdate(req: Request, res: Response, next: NextFunction) {
@@ -332,6 +334,22 @@ export class TelegramWebhookController {
           },
         });
       } finally {
+        // Record every reported model call, including fallbacks. A late
+        // response must not add yesterday's tokens to a new quota window.
+        const usage = aiScope.getStore();
+        if (usage?.userId && (usage.inputTokens || usage.outputTokens)) {
+          await prisma.aiDailyUsage
+            .updateMany({
+              where: { userId: usage.userId, updateKeys: { has: key } },
+              data: {
+                inputTokens: { increment: usage.inputTokens },
+                outputTokens: { increment: usage.outputTokens },
+              },
+            })
+            .catch((err) =>
+              logger.error("Could not record AI token totals", { err }),
+            );
+        }
         if (cq) await this.messageService.acknowledgeInteraction(cq.id, toast);
       }
     } catch (error) {
