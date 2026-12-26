@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
 import { getBudgetOverview } from "@/lib/actions/budget";
+import { getAiUsage } from "@/lib/actions/ai-usage";
+import { AiUsageCard } from "./_components/ai-usage-card";
 import { getLatestImportReceipt } from "@/lib/actions/import";
 import { getIncomeCategories } from "@/lib/actions/income";
 import { getOnboardingTaxonomy } from "@/lib/actions/onboarding";
@@ -77,7 +79,7 @@ async function OverviewSection({
     const needsReviewPromise = getNeedsReviewExpenses();
     const categoriesPromise = getCategories();
 
-    const [needsReview, categories, boxes, wrapped, taxonomy, incomeCategories, receipt] = await Promise.all([
+    const [needsReview, categories, boxes, wrapped, taxonomy, incomeCategories, receipt, usage] = await Promise.all([
         needsReviewPromise,
         categoriesPromise,
         getBoxes(),
@@ -85,6 +87,7 @@ async function OverviewSection({
         !hasOnboarded && !extras ? getOnboardingTaxonomy() : [],
         extras ? getIncomeCategories() : [],
         extras ? getLatestImportReceipt() : null,
+        hasOnboarded ? getAiUsage() : null,
     ]);
 
     const currencyFormat = {
@@ -257,6 +260,8 @@ async function OverviewSection({
                     );
                 })}
             </div>
+
+            {hasOnboarded && <AiUsageCard initial={usage} />}
 
             {/* Recent expenses + category breakdown */}
             <div className="grid gap-4 grid-cols-1 lg:grid-cols-2">

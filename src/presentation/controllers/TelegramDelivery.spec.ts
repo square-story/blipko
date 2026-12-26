@@ -147,10 +147,47 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
     expect(await reserveAiMessage(db, u.id, updateKeys[0]!, 3)).toBe(3);
     await db.aiDailyUsage.update({
       where,
-      data: { day: new Date("2020-01-01") },
+      data: { day: new Date("2020-01-01"), inputTokens: 52, outputTokens: 17 },
     });
     expect(await reserveAiMessage(db, u.id, "today", 3)).toBe(1);
     expect(await reserveAiMessage(db, u.id, "disabled", 0)).toBeNull();
+    expect(await db.aiDailyUsage.findUniqueOrThrow({ where })).toMatchObject({
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+  });
+
+  it("counts multiple model calls per message without charging a delivered retry twice", async () => {
+    const { recordTokenUsage } = await import("../../data/ai/usage");
+    const [a, b] = await Promise.all([user(), user()]);
+    parse.mockImplementation(async (text: string) => {
+      recordTokenUsage("parser", text === "lunch" ? 60 : 10, 2);
+      await Promise.resolve();
+      recordTokenUsage("assistant", 20, 5);
+      return { transactions: [{ intent: "STATUS", confidence: 1 }] };
+    });
+    const first = message(a.telegramId, "lunch");
+    await Promise.all([
+      webhook(first),
+      webhook(message(b.telegramId, "coffee")),
+    ]);
+    await webhook(first);
+    const read = (userId: string) =>
+      db.aiDailyUsage.findUniqueOrThrow({ where: { userId } });
+    expect(await read(a.id)).toMatchObject({
+      inputTokens: 80,
+      outputTokens: 7,
+      updateKeys: [`update:${first.update_id}`],
+    });
+    expect(await read(b.id)).toMatchObject({
+      inputTokens: 30,
+      outputTokens: 7,
+    });
+    await webhook(message(a.telegramId, "tea"));
+    expect(await read(a.id)).toMatchObject({
+      inputTokens: 110,
+      outputTokens: 14,
+    });
   });
 
   it("blocks text and voice before provider calls but leaves commands and other accounts available", async () => {

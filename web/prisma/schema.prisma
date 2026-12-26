@@ -628,8 +628,16 @@ model ImportReceipt {
 
 // One rolling UTC day per account. Telegram updates can be retried.
 model AiDailyUsage {
-  userId     String   @id
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  day        DateTime @db.Date
-  updateKeys String[]
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day          DateTime @db.Date
+  updateKeys   String[]
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+}
+
+// The bot publishes its configured daily allowance for the web service.
+model AiUsagePolicy {
+  id         Int @id
+  dailyLimit Int
 }

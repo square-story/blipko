@@ -313,6 +313,17 @@ failure. Telegram retries reuse it. Deterministic commands and remembered typed
 expenses bypass this quota. The database keeps only the latest active day's
 update keys for each account.
 
+The dashboard shows credits used, credits left and the next reset in the
+account's timezone. **Settings → Usage** also shows the current UTC day's
+reported input and output tokens. Tokens are informational. The quota counts
+messages. Token totals start after deployment and exclude voice transcription.
+
+Apply the Prisma migrations and restart the bot before deploying the web UI.
+On startup, the bot publishes its configured daily limit to the shared database.
+The web service needs no second quota setting. If the bot has never published
+a limit, the card reports that usage is unavailable. Check the bot startup logs
+and database connection if that persists.
+
 Monitor `ai.quota` for blocked updates and `ai.usage` for each provider response.
 Set `AI_TOKEN_RATES_USD` to a JSON object keyed by model name. Each value has
 numeric `input` and `output` rates in USD per million tokens. Voice uses
