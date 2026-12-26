@@ -1,3 +1,4 @@
+import { IRecurringRuleRepository } from "../../../domain/repositories/IRecurringRuleRepository";
 import { Bucket } from "@prisma/client";
 import {
   MessageProcessor,
@@ -26,6 +27,7 @@ export class ConfirmBucketProcessor implements MessageProcessor {
     private readonly budgetConfigRepository: IBudgetConfigRepository,
     private readonly incomeRepository: IIncomeRepository,
     private readonly messageService: IMessagingPlatform,
+    private readonly recurring?: IRecurringRuleRepository,
   ) {}
 
   canHandle(context: ProcessContext): boolean {
@@ -59,6 +61,7 @@ export class ConfirmBucketProcessor implements MessageProcessor {
         budgetConfigRepository: this.budgetConfigRepository,
         incomeRepository: this.incomeRepository,
         messageService: this.messageService,
+        recurring: this.recurring,
       },
       {
         user: context.user,

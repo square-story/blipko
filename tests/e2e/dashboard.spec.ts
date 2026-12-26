@@ -138,6 +138,84 @@ test("navigation, empty state, and accessible controls", async ({ page }) => {
   expect(duplicateKeyErrors).toEqual([]);
 });
 
+test("dashboard search opens settings and quick actions, typography persists", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const search = async (term: string, label: string) => {
+    await page.getByRole("button", { name: "Search dashboard" }).click();
+    const input = dialog.getByRole("combobox");
+    await expect(input).toHaveValue("");
+    await input.fill(term);
+    await dialog.getByRole("option", { name: label, exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await page.goto("/dashboard");
+  await search("font size", "Appearance");
+  await expect(page).toHaveURL("/dashboard/account#appearance", {
+    timeout: 15000,
+  });
+  const font = page.getByRole("combobox", { name: "Font", exact: true });
+  const size = (n: number) =>
+    page.getByRole("radio", { name: n + "%", exact: true });
+  await expect(font).toBeInViewport();
+  await expect(font).toHaveText("System default");
+  await expect(size(100)).toBeChecked();
+  await font.click();
+  await page.getByRole("option", { name: "OpenMono Regular" }).click();
+  await size(120).click();
+  const readFont = () =>
+    db.user.findUnique({
+      where: { id: userId },
+      select: { openMono: true, dashboardFontSize: true },
+    });
+  await expect
+    .poll(readFont)
+    .toEqual({ openMono: true, dashboardFontSize: 120 });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.reload();
+  await expect(size(120)).toBeChecked();
+  await expect(font).toHaveCSS("font-family", /^OpenMono/);
+  await expect(font).toHaveCSS("font-weight", "400");
+  await expect(font).toHaveCSS("font-size", "16.8px");
+  expect(
+    await page.evaluate(
+      async () => (await document.fonts.load("400 16px OpenMono")).length,
+    ),
+  ).toBeGreaterThan(0);
+  await expect(size(120)).toBeInViewport();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await search("tokens", "AI usage and credits");
+  await expect(page.getByRole("region", { name: "AI usage" })).toBeVisible();
+  await expect(page.locator("body")).toHaveCSS("font-family", /^OpenMono/);
+  await search("openmono", "Appearance");
+  await expect(font).toBeInViewport();
+  await font.click();
+  await page.getByRole("option", { name: "System default" }).click();
+  await size(100).click();
+  await expect
+    .poll(readFont)
+    .toEqual({ openMono: false, dashboardFontSize: 100 });
+  await expect(font).toHaveCSS("font-size", "14px");
+  await expect(font).not.toHaveCSS("font-family", /OpenMono/);
+  await search("payday", "Budget and payday");
+  await expect(page.locator("#budget")).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/dashboard/transactions");
+  for (const kind of ["expense", "expense", "income"]) {
+    await search("add " + kind, "Add " + kind);
+    const editor = page.getByRole("dialog", {
+      name: new RegExp("Add " + kind, "i"),
+    });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+  }
+});
+
 test("create expense and income, reload, search, and verify persisted records", async ({
   page,
 }) => {
@@ -434,13 +512,11 @@ test("Settings exports the mixed ledger on the account’s local date and import
         Number(row[3]) === 275,
     ),
   ).toBe(true);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "export.csv",
-      mimeType: "text/csv",
-      buffer: all.bytes,
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "export.csv",
+    mimeType: "text/csv",
+    buffer: all.bytes,
+  });
   await expect(page.getByText("Already logged?", { exact: true })).toHaveCount(
     all.rows.length - 1,
   );
@@ -486,6 +562,9 @@ test("mixed ledger pages stay stable across tied dates on mobile", async ({
   await page.goto(
     "/dashboard/transactions?search=Pagination+fixture&perPage=10",
   );
+  await expect(
+    page.getByRole("list", { name: "Transactions", exact: true }),
+  ).toBeVisible();
   const visibleNotes = page.getByText(/^Pagination fixture \d+$/);
   await expect(visibleNotes.first()).toBeVisible();
   const first = await visibleNotes.allTextContents();
@@ -502,4 +581,56 @@ test("mixed ledger pages stay stable across tied dates on mobile", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("correct and restore an individual transaction", async ({ page }) => {
+  const entry = await db.expense.create({
+    data: {
+      userId,
+      amount: 42,
+      bucket: "NEEDS",
+      rawText: "UndoFixture",
+      note: "UndoFixture",
+      confidence: 1,
+    },
+  });
+  await page.goto("/dashboard/transactions?search=UndoFixture");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Category", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(page.getByText("UndoFixture", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("UndoFixture", { exact: true })).toBeVisible();
+  expect(
+    (await db.expense.findUniqueOrThrow({ where: { id: entry.id } })).isDeleted,
+  ).toBe(false);
+});
+
+test("Transactions opens CSV tools and keeps the current search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/dashboard/transactions?search=Coffee");
+  await page.getByRole("link", { name: "Import CSV", exact: true }).click();
+  const tools = page.getByRole("region", { name: "CSV tools" });
+  await expect(
+    tools.getByText(/Drop or choose a bank statement/),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Export CSV", exact: true }).click();
+  await expect(
+    tools.getByRole("button", { name: "Download transactions CSV" }),
+  ).toBeVisible();
+  await tools.getByRole("link", { name: "Close CSV tools" }).click();
+  await expect(tools).toBeHidden();
+  await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue(
+    "Coffee",
+  );
 });

@@ -60,10 +60,16 @@ export async function getOnboardingTaxonomy(): Promise<OnboardingGroup[]> {
 }
 
 const schema = z.object({
-  monthlyIncome: z.number().positive().max(1_000_000_000).multipleOf(0.01),
+  monthlyIncome: z.number().nonnegative().max(1_000_000_000).multipleOf(0.01),
   currency: z
     .string()
     .refine((value) => CURRENCIES.some((c) => c.value === value)),
+  openingBalance: z
+    .number()
+    .min(0)
+    .max(1_000_000_000)
+    .multipleOf(0.01)
+    .optional(),
   plan: z.enum(PLAN_OPTIONS.map((option) => option.id)).optional(),
   goal: z
     .object({
@@ -159,6 +165,10 @@ export async function submitOnboarding(
       },
       data: {
         monthlyIncome: d.monthlyIncome,
+        ...(d.openingBalance !== undefined && {
+          balanceAnchor: d.openingBalance,
+          balanceAnchorAt: new Date(),
+        }),
         currency: d.currency,
         locale: localeForCurrency(d.currency),
         ...(d.payday !== undefined ? { payday: d.payday } : {}),
@@ -208,7 +218,9 @@ export async function submitOnboarding(
             name: leaf.name,
             bucket: leaf.bucket,
             parentId: groupRow.id,
-            monthlyBudget: budgets.get(leaf.name) ?? null,
+            monthlyBudget: d.monthlyIncome
+              ? (budgets.get(leaf.name) ?? null)
+              : null,
           },
         });
       }

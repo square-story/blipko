@@ -1,3 +1,4 @@
+import { withCurrency } from "./budgetMath";
 import { RecurringRule, User } from "@prisma/client";
 import { IRecurringRuleRepository } from "../../domain/repositories/IRecurringRuleRepository";
 import { IExpenseRepository } from "../../domain/repositories/IExpenseRepository";
@@ -75,7 +76,9 @@ export class PostRecurringChargesUseCase {
           if (monthKey.slice(2) < createdKey) continue;
         }
 
-        await this.post(rule, monthKey, user.telegramId);
+        await withCurrency(user, () =>
+          this.post(rule, monthKey, user.telegramId!),
+        );
         posted++;
       } catch (err) {
         // One rule's failure must not abort the batch.

@@ -28,6 +28,7 @@ export function FirstExpense({
   currency,
   categories,
   buckets,
+  trackedBalance,
   onBack,
   onSaving,
   saving,
@@ -35,6 +36,7 @@ export function FirstExpense({
   currency: string;
   categories: CategoryStat[];
   buckets: BucketOverview[];
+  trackedBalance: number | null;
   onBack: () => void;
   onSaving: (value: boolean) => void;
   saving: boolean;
@@ -201,6 +203,11 @@ export function FirstExpense({
           `This will count toward ${label} in your current budget.`
         )}
       </p>
+      {trackedBalance !== null && valid && (
+        <p aria-live="polite" className="text-sm">
+          Balance after this purchase <strong data-money>{money.format(trackedBalance - Number(amount))}</strong>
+        </p>
+      )}
       <div className="flex justify-between gap-2">
         <Button
           type="button"

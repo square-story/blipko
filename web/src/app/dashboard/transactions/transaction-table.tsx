@@ -1,16 +1,19 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable } from "@/components/data-table/data-table";
+import { flexRender, type Table } from "@tanstack/react-table";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { DataTablePagination } from "@/components/data-table/data-table-pagination";
+import { DataTable as DesktopTable } from "@/components/data-table/data-table";
 import { DataTableViewOptions } from "@/components/data-table/data-table-view-options";
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header";
-import { toast } from "@/lib/toast";
+
 import { EditExpenseModal } from "../expenses/_components/edit-expense-modal";
 import { EditIncomeModal } from "../income/_components/edit-income-modal";
 import { ExpenseRowActions } from "../expenses/_components/expense-row-actions";
@@ -19,13 +22,16 @@ import type { CategoryStat } from "@/lib/actions/categories";
 import type { IncomeCategoryOption } from "@/lib/actions/income";
 import type { LedgerRow } from "@/lib/transaction-ledger";
 import { transactionLink, type TransactionParams } from "./legacy-link";
-import { deleteSelectedTransactions } from "./delete-selected";
+import { removeWithUndo } from "./remove-with-undo";
 
 type Categories = {categories: CategoryStat[]; incomeCategories: IncomeCategoryOption[]};
 type Type = LedgerRow["type"];
 
-export function AddTransaction({categories,incomeCategories,initialType}: Categories & {initialType?:string}) {
-  const [adding,setAdding] = useState<Type|null>(initialType === "expense" || initialType === "income" ? initialType : null);
+export function AddTransaction({categories,incomeCategories}: Categories) {
+  const params = useSearchParams();
+  const add = params.get("add");
+  const [selected,setAdding] = useState<Type|null>(null);
+  const adding = selected ?? (add === "1" ? (params.get("type") === "income" ? "income" : "expense") : add);
   const close = () => {
     setAdding(null);
     const url = new URL(window.location.href);
@@ -60,6 +66,7 @@ interface Props extends Categories {
 }
 
 export function LedgerTable({rows,categories,incomeCategories,params,page,perPage,pages,counts,timezone,currency,locale}:Props) {
+  const DataTable = useMediaQuery("(max-width: 767px)") ? MobileLedger : DesktopTable;
   const router = useRouter();
   const [busy,start] = useTransition();
   const money = useMemo(()=>new Intl.NumberFormat(locale,{style:"currency",currency,minimumFractionDigits:0}),[currency,locale]);
@@ -94,15 +101,59 @@ export function LedgerTable({rows,categories,incomeCategories,params,page,perPag
   return <div className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted-foreground">{counts.total} transactions · In <span data-money>{money.format(counts.moneyIn)}</span> · Out <span data-money>{money.format(counts.moneyOut)}</span></p>
-      <DataTableViewOptions table={table}/>
+      {DataTable === DesktopTable && <DataTableViewOptions table={table}/>}
     </div>
     <DataTable table={table} actionBar={<ConfirmDialog title={`Delete ${selected.length} selected transactions?`} description="The selected transactions will be removed from your history." trigger={<Button variant="destructive" disabled={busy}>Delete selected</Button>} onConfirm={()=>start(async()=>{
-      try {
-        if (!(await deleteSelectedTransactions(selected))) throw new Error();
-        table.resetRowSelection();
-        toast.success("Transactions deleted");
-        router.refresh();
-      } catch { toast.error("Could not delete selected transactions"); }
+      await removeWithUndo(selected, () => router.refresh());
+      table.resetRowSelection();
     })}/>}/>
+  </div>;
+}
+
+function MobileLedger({table,actionBar}:{table:Table<LedgerRow>;actionBar:React.ReactNode}) {
+  const rows = table.getRowModel().rows;
+  return <div className="flex min-w-0 flex-col gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <Checkbox checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && "indeterminate")} onCheckedChange={v=>table.toggleAllPageRowsSelected(!!v)}/>
+        Select page
+      </label>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="outline">Sort by</Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {(["date","amount","note","categoryName","bucket"] as const).map((field,i) =>
+            <DropdownMenuItem key={field} onSelect={()=>table.getColumn(field)?.toggleSorting()}>
+              {["Date","Amount","Description","Category","Bucket"][i]}
+              {table.getColumn(field)?.getIsSorted() === "desc" ? " ↓" : table.getColumn(field)?.getIsSorted() ? " ↑" : ""}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+    {table.getSelectedRowModel().rows.length > 0 && actionBar}
+    <ul aria-label="Transactions" className="divide-y rounded-md border">
+      {!rows.length && <li className="p-4 text-sm text-muted-foreground">No results.</li>}
+      {rows.map(row => {
+        const item = row.original;
+        const render = (id:string) => {
+          const cell = row.getAllCells().find(c=>c.column.id === id)!;
+          return flexRender(cell.column.columnDef.cell,cell.getContext());
+        };
+        return <li key={row.id} className="flex min-w-0 flex-col gap-1 p-3 text-sm [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 font-medium">
+              {render("select")}<span>{item.note || item.rawText}</span>
+            </label>
+            <strong className="max-w-full">{render("amount")}</strong>
+          </div>
+          <p className="text-muted-foreground">{render("type")} · {item.categoryName || "Uncategorised"}{item.bucket && <> · {render("bucket")}</>}</p>
+          <div className="flex flex-wrap items-center justify-between">
+            <span className="text-muted-foreground">{render("date")}</span>
+            <div className="flex items-center">{render("actions")}</div>
+          </div>
+        </li>;
+      })}
+    </ul>
+    <DataTablePagination table={table}/>
   </div>;
 }

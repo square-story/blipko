@@ -230,7 +230,11 @@ export function zonedPeriodDayInfo(
   const daysInPeriod = Math.round(
     (end.getTime() - start.getTime()) / MS_PER_DAY,
   );
-  const day = Math.floor((now.getTime() - start.getTime()) / MS_PER_DAY) + 1;
+  const localDay = (instant: Date) => {
+    const { year, month, day } = zonedParts(instant, tz);
+    return Date.UTC(year, month - 1, day);
+  };
+  const day = (localDay(now) - localDay(start)) / MS_PER_DAY + 1;
   return {
     day,
     daysInPeriod,

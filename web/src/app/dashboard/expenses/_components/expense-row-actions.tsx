@@ -12,9 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { deleteExpenses, type ExpenseData } from "@/lib/actions/expenses";
+import { type ExpenseData } from "@/lib/actions/expenses";
 import type { CategoryStat } from "@/lib/actions/categories";
-import { toast } from "@/lib/toast";
+import { removeWithUndo } from "../../transactions/remove-with-undo";
 import { EditExpenseModal } from "./edit-expense-modal";
 import { MoveToBoxModal } from "@/app/dashboard/_components/move-to-box-modal";
 
@@ -32,21 +32,16 @@ export function ExpenseRowActions({ expense, categories }: ExpenseRowActionsProp
 
   const onDelete = () => {
     startTransition(async () => {
-      const res = await deleteExpenses([expense.id]);
-      if (!res.success) {
-        toast.error(res.message ?? "Failed to delete expense");
-        return;
-      }
-      toast.success("Expense deleted");
-      router.refresh();
+      await removeWithUndo([{id: expense.id, type: "expense"}], () => router.refresh());
     });
   };
 
   return (
     <>
+      <Button variant="ghost" size="sm" className="h-10" onClick={() => setEditOpen(true)}>Edit</Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-8 w-8">
+          <Button variant="ghost" size="icon" className="size-10">
             <MoreHorizontal className="h-4 w-4" />
             <span className="sr-only">Open menu</span>
           </Button>

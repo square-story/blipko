@@ -183,7 +183,7 @@ export default function PrivacyPolicyPage() {
                                     only half true:
                                 </p>
                                 <ul className="list-disc pl-6 space-y-2 mt-4 text-muted-foreground">
-                                    <li>Chat history used for AI context is deleted automatically after 7 days.</li>
+                                    <li>Chat history stops being used for AI context after 7 days. Expired history is deleted on the next successful cleanup, scheduled every 20 minutes.</li>
                                     <li>Voice audio is deleted immediately after transcription.</li>
                                     <li>
                                         The original text of a logged transaction is kept for as long as that

@@ -1,3 +1,4 @@
+import { recordTokenUsage } from "./usage";
 import OpenAI from "openai";
 import { IAiParser, ParseContext } from "../../domain/services/IAiParser";
 import {
@@ -37,6 +38,7 @@ export class OpenAIParser implements IAiParser {
             ctx.incomeCategories,
             ctx.history,
             ctx.assistantMode,
+            ctx.currency,
           ),
         },
         { role: "user", content: promptText },
@@ -54,6 +56,11 @@ export class OpenAIParser implements IAiParser {
       },
     });
 
+    recordTokenUsage(
+      env.OPENAI_PARSER_MODEL,
+      completion.usage?.prompt_tokens,
+      completion.usage?.completion_tokens,
+    );
     // The only record of what a parse costs. Tokens come straight off the
     // response; the rupee figure is computed offline from these, so a price
     // change never means a code change.

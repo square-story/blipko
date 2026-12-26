@@ -78,6 +78,10 @@ model User {
   timezone      String   @default("Asia/Kolkata") // IANA tz — drives scheduling
   payday        Int      @default(1)
 
+  // Dashboard typography, set from Account > Appearance.
+  openMono          Boolean @default(false)
+  dashboardFontSize Int     @default(100)
+
   // Lifecycle
   isEarlyAdopter Boolean @default(true)
   hasOnboarded   Boolean @default(false)
@@ -130,6 +134,7 @@ model User {
   conversationMessages ConversationMessage[]
   pendingActions       PendingAction[]
   pendingDeliveries    ProcessedMessage[]
+  aiUsage              AiDailyUsage?
   telegramLinkToken    TelegramLinkToken?
   clarityScores        ClarityScore[]
 }
@@ -623,4 +628,20 @@ model ImportReceipt {
 
   @@id([userId, batchId])
   @@index([userId, createdAt])
+}
+
+// One rolling UTC day per account. Telegram updates can be retried.
+model AiDailyUsage {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day          DateTime @db.Date
+  updateKeys   String[]
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+}
+
+// The bot publishes its configured daily allowance for the web service.
+model AiUsagePolicy {
+  id         Int @id
+  dailyLimit Int
 }

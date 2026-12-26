@@ -64,6 +64,7 @@ export interface CategoryPacing {
 // Burn-rate guidance for one category from spend-so-far + where we are in the
 // cycle. Mirrors the bot's safe-daily-spend (remaining / remainingDays).
 export function categoryPacing(args: {
+  reserved?: number;
   spent: number;
   limit: number | null;
   day: number;
@@ -77,7 +78,11 @@ export function categoryPacing(args: {
     dailyRate,
     weekly: dailyRate * 7,
     projectedMonth: dailyRate * daysInPeriod,
-    safeDaily: hasLimit ? Math.max(0, limit - spent) / remainingDays : 0,
+    safeDaily: hasLimit
+      ? Math.floor(
+          Math.max(0, limit - spent - (args.reserved ?? 0)) / remainingDays,
+        )
+      : 0,
     overPace: hasLimit ? dailyRate * daysInPeriod > limit : false,
     overSpent: hasLimit ? spent > limit : false,
     // First couple of days, one expense skews the run-rate wildly — don't trust
@@ -136,12 +141,13 @@ export function pctSpent(spent: number, budget: number): number {
 export function formatMoney(
   amount: number,
   currency: string = "INR",
-  locale: string = "en-IN",
+  locale: string = localeForCurrency(currency),
 ): string {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(amount);
 }
 

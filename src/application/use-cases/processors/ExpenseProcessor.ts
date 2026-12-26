@@ -1,3 +1,4 @@
+import { IRecurringRuleRepository } from "../../../domain/repositories/IRecurringRuleRepository";
 import {
   MessageProcessor,
   ProcessContext,
@@ -31,6 +32,7 @@ export class ExpenseProcessor implements MessageProcessor {
     private readonly incomeRepository: IIncomeRepository,
     private readonly boxRepository: IBoxRepository,
     private readonly messageService: IMessagingPlatform,
+    private readonly recurring?: IRecurringRuleRepository,
   ) {}
 
   canHandle(context: ProcessContext): boolean {
@@ -105,6 +107,7 @@ export class ExpenseProcessor implements MessageProcessor {
         budgetConfigRepository: this.budgetConfigRepository,
         incomeRepository: this.incomeRepository,
         messageService: this.messageService,
+        recurring: this.recurring,
       },
       {
         user,

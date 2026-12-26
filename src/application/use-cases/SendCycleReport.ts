@@ -1,3 +1,4 @@
+import { withCurrency } from "./budgetMath";
 import { IUserRepository } from "../../domain/repositories/IUserRepository";
 import { IExpenseRepository } from "../../domain/repositories/IExpenseRepository";
 import { IBudgetConfigRepository } from "../../domain/repositories/IBudgetConfigRepository";
@@ -48,7 +49,9 @@ export class SendCycleReportUseCase {
     let sent = 0;
     for (const user of users) {
       try {
-        sent += await this.reportUser(user, now, force);
+        sent += await withCurrency(user, () =>
+          this.reportUser(user, now, force),
+        );
       } catch (err) {
         // One user's failure must not abort the batch.
         console.error(`Cycle report failed for user ${user.id}:`, err);
@@ -99,7 +102,7 @@ export class SendCycleReportUseCase {
     const cycleKey = periodKey(user.payday, now, tz);
     const carry =
       cashLeftover > 0 && user.carryDecidedKey !== cycleKey
-        ? carryQuestion(cycleKey, Math.round(cashLeftover))
+        ? carryQuestion(cycleKey, Math.round(cashLeftover * 100) / 100)
         : null;
 
     // NEEDS is a placeholder bucket — the ledger row is per-user-per-cycle.

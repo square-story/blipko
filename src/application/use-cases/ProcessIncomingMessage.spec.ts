@@ -135,6 +135,25 @@ describe("ProcessIncomingMessage (budget flow)", () => {
     );
   });
 
+  it("keeps USD in the parser and status, and refuses a different currency", async () => {
+    userRepository.findByTelegramId.mockResolvedValue({
+      ...onboardedUser,
+      currency: "USD",
+      locale: "en-US",
+    });
+    const run = (textMessage: string) =>
+      useCase.execute({ platformUserId: "123", textMessage } as any);
+    expect((await run("coffee £3.50")).response).toContain("account uses USD");
+    expect(aiParser.parseText).not.toHaveBeenCalled();
+    aiParser.parseText.mockResolvedValue({
+      transactions: [{ intent: "STATUS", confidence: 1 }],
+    });
+    const result = await run("budget left?");
+    expect(aiParser.parseText.mock.calls[0][1].currency).toBe("USD");
+    expect(result.response).toContain("$50,000");
+    expect(result.response).not.toContain("₹");
+  });
+
   // Without the income list in the prompt the model cannot tell a refund from a
   // salary, and every return lands on the earnings side by default.
   it("passes the income categories to the parser", async () => {

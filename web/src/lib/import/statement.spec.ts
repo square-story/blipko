@@ -78,6 +78,11 @@ describe("parseStatementDate", () => {
 });
 
 describe("parseAmount", () => {
+  it("accepts only the account currency when a statement amount has a marker", () => {
+    expect(parseAmount("£12.35", "GBP")).toBe(12.35);
+    expect(parseAmount("USD 8.50", "USD")).toBe(8.5);
+    expect(parseAmount("€4.25", "USD")).toBeNull();
+  });
   it.each([
     ["1,234.50", 1234.5],
     ["1,234.50 Dr", 1234.5],

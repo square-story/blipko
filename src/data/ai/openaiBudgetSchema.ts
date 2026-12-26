@@ -28,7 +28,7 @@ const transactionSchema: Record<string, unknown> = {
     },
     currency: {
       type: ["string", "null"],
-      description: "Currency code, default INR.",
+      description: "Currency code, default to the account currency.",
     },
     category: {
       type: ["string", "null"],

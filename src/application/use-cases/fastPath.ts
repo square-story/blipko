@@ -20,7 +20,7 @@ const MAX_TOKENS = 4;
 // marker keeps it a single token, so it reads as an amount instead of leaving a
 // stray "rs" in the phrase — which would key the lookup "auto rs" and miss the
 // "auto" the user actually taught us.
-const SPACED_CURRENCY = /(₹|rs\.?)\s+(?=[\d,])/gi;
+const SPACED_CURRENCY = /([₹$£€]|rs\.?)\s+(?=[\d,])/gi;
 
 export interface PhraseAmount {
   phraseKey: string;

@@ -41,7 +41,7 @@ export function TransactionExport({ timezone, revision }: { timezone: string; re
   });
 
   return (
-    <Card id="export">
+    <Card id="export" tabIndex={-1} className="scroll-mt-20">
       <CardHeader>
         <CardTitle>Export transactions (CSV)</CardTitle>
         <CardDescription>Leave dates empty to include all dates. Statement dates use {timezone}.</CardDescription>

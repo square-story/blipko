@@ -2,6 +2,43 @@
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
 
+/* OpenMono Regular v1.002. SIL OFL included in public/fonts/openmono. */
+@font-face {
+  font-family: "OpenMono";
+  src: url("/fonts/openmono/OpenMono-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* Scope the choice to the dashboard, including dialogs portaled to body. */
+body:has([data-openmono="true"]),
+body:has([data-openmono="true"]) *,
+.openmono-preview {
+  font-family: "OpenMono", ui-monospace, monospace;
+  font-weight: 400;
+  font-synthesis: none;
+}
+
+/* Scale Tailwind's type ramp independently of icon sizes, gaps and panels. */
+body:has([data-dashboard-size="90"]) { --type-scale: 0.9; }
+body:has([data-dashboard-size="110"]) { --type-scale: 1.1; }
+body:has([data-dashboard-size="120"]) { --type-scale: 1.2; }
+
+body:has([data-dashboard-size]:not([data-dashboard-size="100"])) {
+  --text-xs: calc(0.75rem * var(--type-scale));
+  --text-sm: calc(0.875rem * var(--type-scale));
+  --text-base: calc(1rem * var(--type-scale));
+  --text-lg: calc(1.125rem * var(--type-scale));
+  --text-xl: calc(1.25rem * var(--type-scale));
+  --text-2xl: calc(1.5rem * var(--type-scale));
+  --text-3xl: calc(1.875rem * var(--type-scale));
+  --text-4xl: calc(2.25rem * var(--type-scale));
+  --text-5xl: calc(3rem * var(--type-scale));
+  --text-6xl: calc(3.75rem * var(--type-scale));
+  font-size: var(--text-base);
+}
+
 @custom-variant dark (&:is(.dark *));
 @custom-variant privacy (&:is(html[data-privacy="on"] *));
 

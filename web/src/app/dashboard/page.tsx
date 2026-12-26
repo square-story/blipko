@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ContentLayout } from "@/components/admin-panel/content-layout";
 import { getBudgetOverview } from "@/lib/actions/budget";
+import { getAiUsage } from "@/lib/actions/ai-usage";
+import { AiUsageCard } from "./_components/ai-usage-card";
 import { getLatestImportReceipt } from "@/lib/actions/import";
 import { getIncomeCategories } from "@/lib/actions/income";
 import { getOnboardingTaxonomy } from "@/lib/actions/onboarding";
@@ -60,7 +62,7 @@ async function OverviewSection({
         currency,
         buckets,
         totalSpent,
-        balance,
+        balance, anchor, balanceTimezone,
         cycleFrom,
         cycleTo,
         recentExpenses,
@@ -77,7 +79,7 @@ async function OverviewSection({
     const needsReviewPromise = getNeedsReviewExpenses();
     const categoriesPromise = getCategories();
 
-    const [needsReview, categories, boxes, wrapped, taxonomy, incomeCategories, receipt] = await Promise.all([
+    const [needsReview, categories, boxes, wrapped, taxonomy, incomeCategories, receipt, usage] = await Promise.all([
         needsReviewPromise,
         categoriesPromise,
         getBoxes(),
@@ -85,6 +87,7 @@ async function OverviewSection({
         !hasOnboarded && !extras ? getOnboardingTaxonomy() : [],
         extras ? getIncomeCategories() : [],
         extras ? getLatestImportReceipt() : null,
+        hasOnboarded ? getAiUsage() : null,
     ]);
 
     const currencyFormat = {
@@ -109,6 +112,7 @@ async function OverviewSection({
                     initialReceipt={receipt}
                     buckets={buckets}
                     offerFirstExpense={offerFirstExpense}
+                    trackedBalance={anchor ? balance : null}
                     categories={categories}
                     incomeCategories={incomeCategories}
                     currency={currency}
@@ -138,7 +142,7 @@ async function OverviewSection({
                     <Stat>
                         <StatLabel>Income This Cycle</StatLabel>
                         <StatValue>
-                            <AnimatedNumber value={incomeThisMonth} format={currencyFormat} />
+                            <AnimatedNumber value={incomeThisMonth} locales={locale} format={currencyFormat} />
                         </StatValue>
                         <StatDescription>
                             Logged this cycle · budget on{" "}
@@ -164,7 +168,7 @@ async function OverviewSection({
                     <Stat>
                         <StatLabel>Spent This Cycle</StatLabel>
                         <StatValue>
-                            <AnimatedNumber value={totalSpent} format={currencyFormat} />
+                            <AnimatedNumber value={totalSpent} locales={locale} format={currencyFormat} />
                         </StatValue>
                         <StatDescription>{periodLabel}</StatDescription>
                         <StatIndicator color="warning">
@@ -179,13 +183,17 @@ async function OverviewSection({
                     style={{ animationDelay: "80ms" }}
                 >
                     <Stat>
-                        <StatLabel>Balance This Cycle</StatLabel>
+                        <StatLabel>{anchor ? "Tracked Balance" : "Balance This Cycle"}</StatLabel>
                         <StatValue className={balance < 0 ? "text-destructive" : undefined}>
-                            <AnimatedNumber value={balance} format={currencyFormat} />
+                            <span data-money aria-label={new Intl.NumberFormat(locale, currencyFormat).format(balance)}><AnimatedNumber value={balance} locales={locale} format={currencyFormat} /></span>
                         </StatValue>
                         <StatDescription>
-                            <span data-money>{formatMoney(incomeThisMonth, currency)}</span> in −{" "}
-                            <span data-money>{formatMoney(totalSpent, currency)}</span> out
+                            {anchor ? <>
+                                From <span data-money>{new Intl.NumberFormat(locale, currencyFormat).format(anchor.amount)}</span> on {anchor.at.toLocaleDateString(locale, {timeZone:balanceTimezone,day:"numeric",month:"short"})} · Check with /balance
+                            </> : <>
+                                <span data-money>{formatMoney(incomeThisMonth, currency)}</span> in −{" "}
+                                <span data-money>{formatMoney(totalSpent, currency)}</span> out
+                            </>}
                         </StatDescription>
                         <StatIndicator color={balance < 0 ? "error" : "success"}>
                             <Scale className="h-4 w-4" />
@@ -257,6 +265,8 @@ async function OverviewSection({
                     );
                 })}
             </div>
+
+            {hasOnboarded && <AiUsageCard initial={usage} />}
 
             {/* Recent expenses + category breakdown */}
             <div className="grid gap-4 grid-cols-1 lg:grid-cols-2">

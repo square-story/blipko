@@ -1,6 +1,11 @@
 import { Request, Response, NextFunction } from "express";
 import { timingSafeEqual } from "crypto";
-import { ProcessIncomingMessageUseCase } from "../../application/use-cases/ProcessIncomingMessage";
+import { reserveAiMessage } from "../../data/repositories/aiQuota";
+import { aiScope, recordVoiceUsage } from "../../data/ai/usage";
+import {
+  ProcessIncomingMessageUseCase,
+  type PreparedMessage,
+} from "../../application/use-cases/ProcessIncomingMessage";
 import { ProcessVoiceMessageUseCase } from "../../application/use-cases/ProcessVoiceMessage";
 import { PrismaProcessedMessageRepository } from "../../data/repositories/PrismaProcessedMessageRepository";
 import { TelegramMessageService } from "../../data/messaging/TelegramMessageService";
@@ -51,8 +56,8 @@ interface TelegramUpdate {
     from?: { id: number; username?: string; first_name?: string };
     chat: { id: number };
     text?: string;
-    voice?: { file_id: string; mime_type?: string };
-    audio?: { file_id: string; mime_type?: string };
+    voice?: { file_id: string; duration?: number; mime_type?: string };
+    audio?: { file_id: string; duration?: number; mime_type?: string };
     reply_to_message?: { message_id: number };
   };
   callback_query?: {
@@ -173,6 +178,12 @@ export class TelegramWebhookController {
   }
 
   async handleWebhook(req: Request, res: Response, next: NextFunction) {
+    return aiScope.run({ inputTokens: 0, outputTokens: 0 }, () =>
+      this.processUpdate(req, res, next),
+    );
+  }
+
+  private async processUpdate(req: Request, res: Response, next: NextFunction) {
     try {
       // Verify webhook secret if configured (timing-safe comparison)
       if (this.webhookSecret) {
@@ -240,30 +251,63 @@ export class TelegramWebhookController {
           return;
         }
         await this.messageService.sendTypingIndicator(platformUserId);
-        const transcribedText =
-          audio && this.processVoiceMessage.enabled
-            ? await this.processVoiceMessage.transcribe(audio.file_id)
-            : undefined;
-        const prepared =
-          audio && transcribedText === undefined
-            ? null
-            : await this.processIncomingMessage.prepare({
-                platformUserId,
-                platformUsername:
-                  cq?.from.username ??
-                  msg?.from?.username ??
-                  msg?.from?.first_name,
-                textMessage: cq?.data ?? transcribedText ?? msg?.text ?? "",
-                callbackMessageId: cq?.message?.message_id?.toString(),
-                callbackQueryId: cq?.id,
-                replyToMessageId: msg?.reply_to_message?.message_id?.toString(),
-              });
+        let reservedUser: string | undefined;
+        const reserve = async (userId: string) => {
+          if (reservedUser) return reservedUser === userId;
+          const limit = env.AI_DAILY_MESSAGE_LIMIT;
+          const used = await reserveAiMessage(prisma, userId, key, limit);
+          logger.info("ai.quota", {
+            userId,
+            used,
+            limit,
+            allowed: used !== null,
+          });
+          if (used === null) return false;
+          reservedUser = userId;
+          const scope = aiScope.getStore();
+          if (scope) scope.userId = userId;
+          return true;
+        };
+        let transcribedText: string | undefined;
+        let prepared: PreparedMessage | null = null;
+        if (audio && this.processVoiceMessage.enabled) {
+          const owner = await prisma.user.findUnique({
+            where: { telegramId: platformUserId },
+            select: { id: true },
+          });
+          if (!owner) prepared = { kind: "unlinked", platformUserId };
+          else if (!(await reserve(owner.id)))
+            prepared = { kind: "limited", platformUserId };
+          else {
+            transcribedText = await this.processVoiceMessage.transcribe(
+              audio.file_id,
+            );
+            recordVoiceUsage(owner.id, audio.duration);
+          }
+        }
+        if (!audio || transcribedText !== undefined) {
+          prepared = await this.processIncomingMessage.prepare(
+            {
+              platformUserId,
+              platformUsername:
+                cq?.from.username ??
+                msg?.from?.username ??
+                msg?.from?.first_name,
+              textMessage: cq?.data ?? transcribedText ?? msg?.text ?? "",
+              callbackMessageId: cq?.message?.message_id?.toString(),
+              callbackQueryId: cq?.id,
+              replyToMessageId: msg?.reply_to_message?.message_id?.toString(),
+            },
+            reserve,
+          );
+        }
         const result = await this.processedMessageRepository.processOnce(
           key,
           platformUserId,
-          prepared && "context" in prepared
-            ? prepared.context.user.id
-            : undefined,
+          reservedUser ??
+            (prepared && "context" in prepared
+              ? prepared.context.user.id
+              : undefined),
           async (tx, replies) => {
             if (prepared) return incoming(tx, replies).apply(prepared);
             const response =
@@ -290,6 +334,22 @@ export class TelegramWebhookController {
           },
         });
       } finally {
+        // Record every reported model call, including fallbacks. A late
+        // response must not add yesterday's tokens to a new quota window.
+        const usage = aiScope.getStore();
+        if (usage?.userId && (usage.inputTokens || usage.outputTokens)) {
+          await prisma.aiDailyUsage
+            .updateMany({
+              where: { userId: usage.userId, updateKeys: { has: key } },
+              data: {
+                inputTokens: { increment: usage.inputTokens },
+                outputTokens: { increment: usage.outputTokens },
+              },
+            })
+            .catch((err) =>
+              logger.error("Could not record AI token totals", { err }),
+            );
+        }
         if (cq) await this.messageService.acknowledgeInteraction(cq.id, toast);
       }
     } catch (error) {

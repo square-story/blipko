@@ -98,8 +98,14 @@ export class BatchProcessor implements MessageProcessor {
     // logged mid-batch isn't reflected in later items' budget — acceptable).
     const { start: periodStart, end: periodEnd } = currentBudgetPeriod(
       user.payday,
+      new Date(),
+      user.timezone,
     );
-    const { remainingDays } = periodDayInfo(user.payday);
+    const { remainingDays } = periodDayInfo(
+      user.payday,
+      new Date(),
+      user.timezone,
+    );
     const splitConfig =
       (await this.budgetConfigRepository.findByUserId(user.id)) ??
       DEFAULT_SPLIT;
@@ -209,7 +215,11 @@ export class BatchProcessor implements MessageProcessor {
     // Recompute the effective budget once if any income landed in this batch.
     let budgetLine = "";
     if (recordedIncome) {
-      const { start, end } = currentBudgetPeriod(user.payday);
+      const { start, end } = currentBudgetPeriod(
+        user.payday,
+        new Date(),
+        user.timezone,
+      );
       const [monthIncome, carriedIncome] = await Promise.all([
         this.incomeRepository.sumEarnedForMonth(user.id, start, end),
         this.incomeRepository.sumCarryForMonth(user.id, start, end),

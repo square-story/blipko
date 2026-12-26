@@ -1,3 +1,6 @@
+import { AccountMoney } from "@/components/account-money";
+import { TypographyProvider } from "@/components/providers/typography-provider";
+import { prisma } from "@/lib/prisma";
 import AdminPanelLayout from "@/components/admin-panel/admin-panel-layout";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
@@ -14,14 +17,23 @@ export default async function Layout({
 }>) {
     const session = await auth();
 
-    if (!session?.user) {
+    if (!session?.user?.id) {
         redirect("/api/auth/signin?callbackUrl=/dashboard");
     }
+
+    const { openMono, dashboardFontSize, ...money } = await prisma.user.findUniqueOrThrow({
+        where: { id: session.user.id },
+        select: { currency: true, locale: true, openMono: true, dashboardFontSize: true },
+    });
 
     return (
         <>
             <script dangerouslySetInnerHTML={{ __html: PRIVACY_PREPAINT }} />
-            <AdminPanelLayout user={session.user}>{children}</AdminPanelLayout>
+            <TypographyProvider key={session.user.id} initial={{ openMono, dashboardFontSize }}>
+                <AdminPanelLayout user={session.user}>
+                    <AccountMoney {...money}>{children}</AccountMoney>
+                </AdminPanelLayout>
+            </TypographyProvider>
         </>
     );
 }

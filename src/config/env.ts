@@ -11,6 +11,21 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
   OPENAI_API_KEY: z.string().min(1),
   OPENAI_PARSER_MODEL: z.string().default("gpt-6-luna"),
+  AI_DAILY_MESSAGE_LIMIT: z.coerce.number().int().min(0).max(10000).default(50),
+  AI_TOKEN_RATES_USD: z
+    .string()
+    .default("{}")
+    .transform((text) => JSON.parse(text))
+    .pipe(
+      z.record(
+        z.string(),
+        z.object({
+          input: z.number().nonnegative(),
+          output: z.number().nonnegative(),
+        }),
+      ),
+    ),
+  AI_VOICE_USD_PER_MINUTE: z.coerce.number().nonnegative().optional(),
   SARVAM_API_KEY: z.string().default(""),
   TELEGRAM_BOT_TOKEN: z.string(),
   TELEGRAM_WEBHOOK_SECRET: z.string().min(1),

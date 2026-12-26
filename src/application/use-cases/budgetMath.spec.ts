@@ -145,3 +145,24 @@ describe("projectedRunOut", () => {
     expect(projectedRunOut(16000, 15000, 10, 30)).toBeNull();
   });
 });
+
+it("isolates account currencies across concurrent Telegram requests", async () => {
+  const { withCurrency } = await import("./budgetMath");
+  const amounts = await Promise.all(
+    ["USD", "GBP", "EUR", "INR"].map((currency) =>
+      withCurrency(
+        { currency, locale: currency === "INR" ? "en-IN" : "en-US" },
+        async () => {
+          await Promise.resolve();
+          return formatMoney(123456.75);
+        },
+      ),
+    ),
+  );
+  expect(amounts).toEqual([
+    "$123,456.75",
+    "£123,456.75",
+    "€123,456.75",
+    "₹1,23,456.75",
+  ]);
+});

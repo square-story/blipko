@@ -1,3 +1,8 @@
+import { expectedBalance } from "../../src/application/use-cases/balanceCheck";
+import { PrismaBoxRepository } from "../../src/data/repositories/PrismaBoxRepository";
+import { PrismaCategoryRepository } from "../../src/data/repositories/PrismaCategoryRepository";
+import { PrismaExpenseRepository } from "../../src/data/repositories/PrismaExpenseRepository";
+import { PrismaIncomeRepository } from "../../src/data/repositories/PrismaIncomeRepository";
 import { PrismaUserRepository } from "../../src/data/repositories/PrismaUserRepository";
 import { test, expect } from "@playwright/test";
 import { createRequire } from "node:module";
@@ -211,6 +216,7 @@ test("sample spending stays local, goals persist and monthly bills require appro
       ).toBe(true);
     const income = dialog.getByLabel("Monthly take-home income");
     await income.fill("50000");
+    await dialog.getByLabel(/Current bank balance/).fill("10000.25");
     await button("explore a sample dashboard").click();
     await dialog.getByRole("button", { name: /^Needs/ }).click();
     await expect(dialog.getByText("Rent")).toBeVisible();
@@ -233,6 +239,9 @@ test("sample spending stays local, goals persist and monthly bills require appro
     await expect(dialog.getByText(/4 monthly deposits/)).toBeVisible();
     await checkWidth();
     await button("Quick setup").click();
+    await expect(dialog.getByText(/Tracked balance/)).toContainText(
+      "10,000.25",
+    );
     await button("Log your first expense").click();
     expect(await db.budgetConfig.findUnique({ where })).toMatchObject({
       needsPct: 50,
@@ -259,7 +268,11 @@ test("sample spending stays local, goals persist and monthly bills require appro
     await button("Log your first expense").click();
     await button("Auto ride").click();
     await dialog.getByLabel("Amount (INR)").fill("75");
+    await expect(dialog.getByText(/Balance after this purchase/)).toContainText(
+      "9,925.25",
+    );
     await button("Save expense").click();
+    await expect(dialog.getByText(/Tracked balance/)).toContainText("9,925.25");
     await expect(button("Go to dashboard")).toBeVisible();
     await expect(button("Log your first expense")).toBeHidden();
     expect(await db.expense.findFirstOrThrow({ where })).toMatchObject({
@@ -292,6 +305,40 @@ test("sample spending stays local, goals persist and monthly bills require appro
     });
     await button("Go to dashboard").click();
     await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByText("Tracked Balance")).toBeVisible();
+    await expect(page.getByLabel("₹9,925.25", { exact: true })).toBeVisible();
+    expect(await db.income.count({ where })).toBe(0);
+
+    // Exercise Telegram's /balance calculation against the same account and
+    // real repositories. A later deposit changes both views exactly once.
+    const telegramBalance = async () =>
+      expectedBalance(
+        {
+          boxRepository: new PrismaBoxRepository(db),
+          categoryRepository: new PrismaCategoryRepository(db),
+          expenseRepository: new PrismaExpenseRepository(db),
+          incomeRepository: new PrismaIncomeRepository(db),
+        },
+        await db.user.findUniqueOrThrow({ where: { id: user.id } }),
+      );
+    expect(await telegramBalance()).toMatchObject({
+      anchor: 10000.25,
+      income: 0,
+      spent: 75,
+      expected: 9925.25,
+    });
+    await db.income.create({
+      data: { ...where, amount: 110.5, rawText: "Deposit", confidence: 1 },
+    });
+    await page.reload();
+    await expect(page.getByLabel("₹10,035.75", { exact: true })).toBeVisible();
+    expect(await telegramBalance()).toMatchObject({
+      anchor: 10000.25,
+      income: 110.5,
+      spent: 75,
+      expected: 10035.75,
+    });
     await page.goto("/dashboard/account/data");
     // Let the account page finish its initial server action before removing the session.
     await expect(
@@ -330,7 +377,15 @@ test("finishing the extras dialog still works when Telegram completed setup firs
     await page.setViewportSize({ width: 360, height: 740 });
     await page.goto("/dashboard");
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Monthly take-home income").fill("50000");
+    await dialog
+      .getByRole("button", { name: /don’t have a fixed income/ })
+      .click();
+    await expect(dialog.getByLabel("Monthly take-home income")).toHaveValue(
+      "0",
+    );
+    await expect(
+      dialog.getByText(/budget grows as you log earnings/),
+    ).toBeVisible();
     await dialog.getByRole("button", { name: "Quick setup" }).click();
     await dialog.getByRole("button", { name: "Connect Telegram" }).click();
     await expect(
@@ -344,6 +399,8 @@ test("finishing the extras dialog still works when Telegram completed setup firs
       sessionToken,
     );
     expect(linked?.hasOnboarded).toBe(true);
+    expect(Number(linked?.monthlyIncome)).toBe(0);
+    expect(await db.income.count({ where: { userId: user.id } })).toBe(0);
     await expect(dialog.getByText("Telegram connected")).toBeVisible({
       timeout: 10000,
     });

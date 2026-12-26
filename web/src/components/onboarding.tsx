@@ -69,6 +69,7 @@ export default function Onboarding({
   const [open, setOpen] = useState(true);
 
   // Step 1
+  const [opening, setOpening] = useState("");
   const [income, setIncome] = useState("");
   const [currency, setCurrency] = useState(initialCurrency);
   const [demo, setDemo] = useState(false);
@@ -92,19 +93,21 @@ export default function Onboarding({
 
   const incomeNum = Number(income.replace(/,/g, ""));
   const incomeValid =
-    incomeNum > 0 &&
+    income.trim() !== "" &&
+    incomeNum >= 0 &&
     incomeNum <= 1_000_000_000 &&
     /^\d*(\.\d{0,2})?$/.test(income);
   const { split } = plan;
   const monthlySaving = bucketBudget(incomeNum, split, "SAVINGS");
-  const deposits = Math.ceil(Number(target) / monthlySaving);
+  const deposits = monthlySaving > 0 ? Math.ceil(Number(target) / monthlySaving) : null;
   const goalValid =
     !goal ||
     (!!name.trim() &&
       Number(target) > 0 &&
       Number(target) <= 1_000_000_000 &&
       /^\d*(\.\d{0,2})?$/.test(target));
-  const ready = incomeValid && goalValid;
+  const openingValid = opening === "" || (/^\d+(\.\d{1,2})?$/.test(opening) && Number(opening) <= 1_000_000_000);
+  const ready = incomeValid && goalValid && openingValid;
   const locale = localeForCurrency(currency);
 
   const selectedCount = (leaves: { name: string }[]) =>
@@ -154,6 +157,7 @@ export default function Onboarding({
     try {
       const res = await submitOnboarding({
         monthlyIncome: incomeNum,
+        openingBalance: opening === "" ? undefined : Number(opening),
         plan: plan.id,
         goal: goal ? { name, targetAmount: Number(target) } : undefined,
         currency,
@@ -241,8 +245,10 @@ export default function Onboarding({
                       .
                     </DialogDescription>
                   </DialogHeader>
+                  <label htmlFor="setup-income" className="text-sm font-medium">Expected monthly income</label>
                   <div className="flex gap-2">
                     <Input
+                      id="setup-income"
                       aria-label="Monthly take-home income"
                       disabled={saving}
                       autoFocus
@@ -273,9 +279,19 @@ export default function Onboarding({
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="flex flex-col items-start gap-1">
+                    <Button type="button" variant="link" disabled={saving} onClick={() => setIncome("0")}>
+                      I don’t have a fixed income
+                    </Button>
+                    {incomeValid && incomeNum === 0 && (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        Your budget grows as you log earnings. Add income whenever you get paid.
+                      </p>
+                    )}
+                  </div>
                   {income && !incomeValid && (
                     <p role="alert" className="text-sm text-destructive">
-                      Enter a positive amount up to 1,000,000,000 with at most
+                      Enter zero or an amount up to 1,000,000,000 with at most
                       two decimal places.
                     </p>
                   )}
@@ -297,6 +313,15 @@ export default function Onboarding({
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="opening" className="text-sm font-medium">Current bank balance ({currency}) · optional</label>
+                    <Input id="opening" inputMode="decimal" placeholder="0.00" value={opening} disabled={saving}
+                      aria-invalid={!openingValid} aria-describedby="opening-note"
+                      onChange={e => setOpening(e.target.value)} />
+                    <p id="opening-note" className="text-xs text-muted-foreground">
+                      {openingValid ? "Enter what you have now. Only later transactions change this balance. It won’t increase your income or budget." : "Enter 0 to 1,000,000,000 with up to two decimal places."}
+                    </p>
                   </div>
                   {incomeValid && (
                     <div className="space-y-3 rounded-xl bg-muted/60 p-3 text-sm">
@@ -387,7 +412,9 @@ export default function Onboarding({
                             />
                           </label>
                           <p className="text-xs text-muted-foreground">
-                            {goalValid
+                            {goalValid && deposits === null
+                              ? "Add money whenever you earn it. "
+                              : goalValid
                               ? `${deposits} monthly ${deposits === 1 ? "deposit" : "deposits"} if you put all your savings here. `
                               : "Enter a name and a positive target up to 1,000,000,000 with at most two decimals. "}
                             Your box starts empty. You decide when to add money.

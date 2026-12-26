@@ -1,3 +1,4 @@
+import { recordTokenUsage } from "./usage";
 import { GoogleGenAI, Type, Schema } from "@google/genai";
 import { IAiParser, ParseContext } from "../../domain/services/IAiParser";
 import {
@@ -27,7 +28,10 @@ const transactionSchema: Schema = {
       type: Type.NUMBER,
       description: "The numeric amount. 0 if none mentioned.",
     },
-    currency: { type: Type.STRING, description: "Currency code, default INR." },
+    currency: {
+      type: Type.STRING,
+      description: "Currency code, default to the account currency.",
+    },
     category: {
       type: Type.STRING,
       description: "Best category — prefer one from the user's list.",
@@ -116,6 +120,7 @@ export class GeminiParser implements IAiParser {
           ctx.incomeCategories,
           ctx.history,
           ctx.assistantMode,
+          ctx.currency,
         ),
         responseMimeType: "application/json",
         responseSchema: budgetSchema,
@@ -123,6 +128,11 @@ export class GeminiParser implements IAiParser {
       },
     });
 
+    recordTokenUsage(
+      this.modelName,
+      response?.usageMetadata?.promptTokenCount,
+      response?.usageMetadata?.candidatesTokenCount,
+    );
     log.info("parse.done", {
       model: this.modelName,
       latencyMs: Date.now() - startedAt,

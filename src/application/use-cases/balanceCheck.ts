@@ -3,7 +3,7 @@ import { IBoxRepository } from "../../domain/repositories/IBoxRepository";
 import { ICategoryRepository } from "../../domain/repositories/ICategoryRepository";
 import { IExpenseRepository } from "../../domain/repositories/IExpenseRepository";
 import { IIncomeRepository } from "../../domain/repositories/IIncomeRepository";
-import { CARRY_EXPENSE_CATEGORY, parseBareAmount } from "./carryFlow";
+import { CARRY_EXPENSE_CATEGORY } from "./carryFlow";
 
 // Balance check: the user states their real total balance (bank + UPI + cash),
 // and we compare it with the last one plus everything logged since. The gap is
@@ -15,7 +15,7 @@ const BALANCE_TEXT =
 // After the balance prefix, anything that looks like it was meant to be a
 // figure ("12k", "-500") is claimed rather than handed to the parser, which
 // has no balance concept and could log it as a spend.
-const LOOKS_NUMERIC = /^(?:[-−₹\d]|rs\b)/i;
+const LOOKS_NUMERIC = /^(?:[-−₹€£$\d]|rs\b)/i;
 
 // null → not a balance message (falls through to the parser).
 // { amount: null } → a bare "/balance", asking what the balance should be.
@@ -28,8 +28,9 @@ export function parseBalanceText(
   // "12,400/-" is how Indian cheques and slips write a whole amount.
   const rest = m[1]!.trim().replace(/\/-$/, "");
   if (!rest) return { amount: null };
-  const amount = parseBareAmount(rest);
-  if (amount !== null) return { amount };
+  const digits = rest.replace(/^(?:[₹$€£]|rs\.?)\s*/i, "").replace(/,/g, "");
+  if (/^\d+(?:\.\d{1,2})?$/.test(digits) && Number(digits) <= 1_000_000_000)
+    return { amount: Number(digits) };
   return LOOKS_NUMERIC.test(rest) ? { amount: null, invalid: true } : null;
 }
 
@@ -40,9 +41,13 @@ export type BalanceVerdict = "MATCH" | "MISSING" | "EXTRA";
 export function balanceVerdict(
   expected: number,
   actual: number,
+  currency = "INR",
 ): { gap: number; verdict: BalanceVerdict } {
   const gap = expected - actual;
-  const tolerance = Math.max(100, Math.abs(expected) * 0.01);
+  const tolerance = Math.max(
+    currency === "INR" ? 100 : 1,
+    Math.abs(expected) * 0.01,
+  );
   if (Math.abs(gap) < tolerance) return { gap, verdict: "MATCH" };
   return { gap, verdict: gap > 0 ? "MISSING" : "EXTRA" };
 }

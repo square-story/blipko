@@ -129,9 +129,16 @@ export function parseStatementDate(raw: string): string | null {
 }
 
 // "1,234.50", "1,234.50 Dr", "₹ 649" → number; blank or "-" → null.
-export function parseAmount(raw: string): number | null {
+const markers: Record<string, RegExp> = {
+  INR: /₹|INR|Rs\.?/gi,
+  USD: /\$|USD/gi,
+  EUR: /€|EUR/gi,
+  GBP: /£|GBP/gi,
+};
+
+export function parseAmount(raw: string, currency = "INR"): number | null {
   const s = (raw ?? "")
-    .replace(/₹|INR|Rs\.?/gi, "")
+    .replace(markers[currency] ?? /$^/, "")
     .replace(/\b(dr|cr)\b\.?/gi, "")
     .replace(/[,\s]/g, "");
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
@@ -289,6 +296,7 @@ export function detectColumns(rows: string[][]): Mapping | null {
 export function toTransactions(
   rows: string[][],
   m: Mapping,
+  currency = "INR",
 ): { txns: StatementTxn[]; skipped: number } {
   const txns: StatementTxn[] = [];
   let skipped = 0;
@@ -298,13 +306,13 @@ export function toTransactions(
     let amount: number | null = null;
     let kind: StatementTxn["kind"] = "DEBIT";
     if (m.debit !== undefined && m.credit !== undefined) {
-      const dr = parseAmount(row[m.debit] ?? "");
-      const cr = parseAmount(row[m.credit] ?? "");
+      const dr = parseAmount(row[m.debit] ?? "", currency);
+      const cr = parseAmount(row[m.credit] ?? "", currency);
       if (dr) amount = dr;
       else if (cr) [amount, kind] = [cr, "CREDIT"];
     } else if (m.amount !== undefined && m.type !== undefined) {
       const type = (row[m.type] ?? "").trim().toLowerCase();
-      amount = parseAmount(row[m.amount] ?? "");
+      amount = parseAmount(row[m.amount] ?? "", currency);
       if (type.startsWith("cr")) kind = "CREDIT";
       else if (!type.startsWith("dr")) amount = null;
     }

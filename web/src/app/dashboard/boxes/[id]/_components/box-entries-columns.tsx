@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header";
 import { BoxEntryView } from "@/lib/actions/boxes";
-import { formatMoney } from "@/lib/budget";
+import { MoneyAmount } from "@/components/account-money";
 import { BoxEntryRowActions } from "./box-entry-row-actions";
 
 export const boxEntriesColumns: ColumnDef<BoxEntryView>[] = [
@@ -56,7 +56,7 @@ export const boxEntriesColumns: ColumnDef<BoxEntryView>[] = [
           data-money
         >
           {isIn ? "+" : "−"}
-          {formatMoney(row.getValue("amount"))}
+          <MoneyAmount amount={row.getValue("amount")} />
         </div>
       );
     },

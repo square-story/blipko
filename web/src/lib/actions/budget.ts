@@ -1,5 +1,6 @@
 "use server";
 
+import { trackedBalance } from "@/lib/tracked-balance";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -8,6 +9,8 @@ import { z } from "zod";
 import { Bucket } from "@prisma/client";
 import {
   BUCKETS,
+  CURRENCIES,
+  localeForCurrency,
   DEFAULT_SPLIT,
   bucketBudget,
   effectiveMonthlyIncome,
@@ -43,6 +46,8 @@ export async function getBudgetOverview() {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
+      balanceAnchor: true,
+      balanceAnchorAt: true,
       monthlyIncome: true,
       currency: true,
       locale: true,
@@ -187,7 +192,13 @@ export async function getBudgetOverview() {
 
   const totalSpent = buckets.reduce((sum, b) => sum + b.spent, 0);
   // What's left in hand this cycle: everything logged in minus everything out.
-  const balance = incomeThisMonth - totalSpent;
+  const anchor =
+    user?.balanceAnchor != null && user.balanceAnchorAt
+      ? { amount: Number(user.balanceAnchor), at: user.balanceAnchorAt }
+      : null;
+  const balance = anchor
+    ? await trackedBalance(userId, anchor.amount, anchor.at)
+    : incomeThisMonth - totalSpent;
 
   // Category breakdown for the current month (named, spend desc).
   const categoryIds = categoryGroups
@@ -270,6 +281,8 @@ export async function getBudgetOverview() {
     buckets,
     totalSpent,
     balance,
+    anchor,
+    balanceTimezone: tz,
     recentExpenses,
     categoryBreakdown,
     hasOnboarded: user?.hasOnboarded ?? false,
@@ -317,7 +330,10 @@ const settingsSchema = z
   .object({
     monthlyIncome: z.number().min(0).max(1_000_000_000).optional(),
     payday: z.number().int().min(1).max(28).optional(),
-    currency: z.string().min(1).max(8).optional(),
+    currency: z
+      .string()
+      .refine((value) => CURRENCIES.some((c) => c.value === value))
+      .optional(),
     locale: z.string().min(2).max(16).optional(),
     timezone: z
       .string()
@@ -381,7 +397,7 @@ export async function updateBudgetSettings(input: {
   if (d.monthlyIncome !== undefined) userData.monthlyIncome = d.monthlyIncome;
   if (d.payday !== undefined) userData.payday = d.payday;
   if (d.currency !== undefined) userData.currency = d.currency;
-  if (d.locale !== undefined) userData.locale = d.locale;
+  if (d.currency !== undefined) userData.locale = localeForCurrency(d.currency);
   if (d.timezone !== undefined) userData.timezone = d.timezone;
   if (d.notificationDosage !== undefined)
     userData.notificationDosage = d.notificationDosage;
@@ -407,7 +423,7 @@ export async function updateBudgetSettings(input: {
     });
   }
 
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/account");
   return { success: true };
 }

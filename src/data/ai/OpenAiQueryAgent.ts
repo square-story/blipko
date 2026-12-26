@@ -1,3 +1,4 @@
+import { recordTokenUsage } from "./usage";
 import OpenAI from "openai";
 import {
   IFinancialQueryAgent,
@@ -54,6 +55,11 @@ export class OpenAiQueryAgent implements IFinancialQueryAgent {
         tool_choice: "auto",
       });
 
+      recordTokenUsage(
+        this.model,
+        completion.usage?.prompt_tokens,
+        completion.usage?.completion_tokens,
+      );
       const msg = completion.choices[0]?.message;
       if (!msg) throw new Error("OpenAiQueryAgent: empty completion.");
 
@@ -101,7 +107,7 @@ export class OpenAiQueryAgent implements IFinancialQueryAgent {
     return `You are Blipko's budgeting assistant. The user follows a 50/30/20 budget (NEEDS 50%, WANTS 30%, SAVINGS 20%) on a payday-based cycle.
 
 User context:
-- Currency: ${ctx.currency} (format amounts with ₹)
+- Currency: ${ctx.currency} (keep the currency formatting returned by tools)
 - Today: ${ctx.today}
 - Current budget cycle: ${ctx.period.start} to ${ctx.period.end} (day ${ctx.period.day} of ${ctx.period.daysInPeriod}, ${ctx.period.remainingDays} left)
 - Payday: day ${ctx.payday} of the month
@@ -111,7 +117,7 @@ Rules:
 - Every figure you state must come from a tool result in this conversation. Quote the tool's formatted amounts exactly as given — do not re-format, re-round, or recompute them.
 - Do not do arithmetic. If a question needs a difference, a total, a per-day figure or a yes/no verdict, there is a tool that returns it already computed. Use that tool.
 - Dates you pass to tools are YYYY-MM-DD in the user's local time, and the end date is INCLUSIVE. Resolve "last week"/"yesterday"/"this month" against today's date above. Omit both to use the current cycle.
-- If a tool result carries a "note", honour it — an empty result means nothing was logged, which is NOT the same as the user having spent ₹0.
+- If a tool result carries a "note", honour it — an empty result means nothing was logged, which is NOT the same as the user having spent zero.
 - If a tool returns { "ok": false }, read the error and try a corrected call. Never present a failed call as data.
 - State the window you are talking about (the tools echo back the range they used).
 - Keep replies short and skimmable for Telegram. Use Markdown sparingly (*bold* for key numbers). No preamble.

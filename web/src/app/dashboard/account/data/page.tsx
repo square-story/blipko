@@ -25,7 +25,7 @@ export default async function Page() {
           <ImportWizard currency={settings.currency} categories={categories} incomeCategories={incomeCategories} initialReceipt={receipt} />
         </section>
         <TransactionExport timezone={settings.timezone} revision={JSON.stringify(receipt)} />
-        <Card>
+        <Card id="archive" tabIndex={-1} className="scroll-mt-20">
           <CardHeader>
             <CardTitle>Account archive</CardTitle>
             <CardDescription>Get a JSON copy of your Blipko records, settings and chat history.</CardDescription>

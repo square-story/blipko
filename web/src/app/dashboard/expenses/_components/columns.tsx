@@ -6,7 +6,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header";
 import { ExpenseData } from "@/lib/actions/expenses";
 import type { CategoryStat } from "@/lib/actions/categories";
-import { BUCKET_META, formatMoney } from "@/lib/budget";
+import { MoneyAmount } from "@/components/account-money";
+import { BUCKET_META } from "@/lib/budget";
 import { ExpenseRowActions } from "./expense-row-actions";
 
 export function getExpenseColumns(
@@ -57,7 +58,7 @@ export function getExpenseColumns(
         ),
         cell: ({ row }) => (
             <div className="text-right font-medium" data-money>
-                {formatMoney(row.getValue("amount"))}
+                <MoneyAmount amount={row.getValue("amount")} />
             </div>
         ),
     },

@@ -26,6 +26,7 @@ export function CategoryDetailHeader({ detail }: { detail: CategoryDetail }) {
 
   const pace = categoryPacing({
     spent: detail.spend,
+    reserved: detail.reserved,
     limit: detail.monthlyBudget,
     day: detail.day,
     daysInPeriod: detail.daysInPeriod,
@@ -114,7 +115,7 @@ export function CategoryDetailHeader({ detail }: { detail: CategoryDetail }) {
                     : `${money(left)} to go · ${money(pace.safeDaily)}/day to hit it`
                   : left < 0
                     ? `${money(Math.abs(left))} over`
-                    : `${money(left)} left · safe ${money(pace.safeDaily)}/day`
+                    : `${money(left)} left${detail.reserved ? ` · ${money(detail.reserved)} reserved` : ""} · safe ${money(pace.safeDaily)}/day`
                 : isSavings
                   ? "saved (no limit)"
                   : "spent (no limit)"}

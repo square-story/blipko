@@ -2,6 +2,7 @@ import express, { Application, NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 
 import { env } from "./config/env";
+import { publishAiLimit } from "./data/repositories/aiQuota";
 import { prisma } from "./data/prisma/client";
 import { telegramRoutes } from "./presentation/routes/telegramRoutes";
 import { cronRoutes } from "./presentation/routes/cronRoutes";
@@ -43,6 +44,9 @@ const port = env.PORT;
 if (process.env.NODE_ENV !== "test") {
   const server = app.listen(port, () => {
     process.stdout.write(`🚀 Blipko budget bot listening on port ${port}\n`);
+    publishAiLimit(prisma, env.AI_DAILY_MESSAGE_LIMIT).catch((err) =>
+      logger.error("Could not publish the AI message limit", { err }),
+    );
     if (!env.SARVAM_API_KEY.trim()) {
       logger.warn(
         "SARVAM_API_KEY not set — voice transcription disabled; users will be asked to type instead.",

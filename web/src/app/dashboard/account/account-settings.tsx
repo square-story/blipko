@@ -3,6 +3,9 @@
 import { useEffect, useState, useTransition } from "react";
 import type { ReactNode } from "react";
 import { useTheme } from "next-themes";
+import { ToggleGroup } from "radix-ui";
+import { useTypography } from "@/components/providers/typography-provider";
+import { FONT_SIZES } from "@/lib/typography";
 import { switchTheme } from "@/lib/theme-transition";
 import { Wallet, Globe, Bell, Palette, type LucideIcon } from "lucide-react";
 import {
@@ -20,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import {
     Select,
     SelectContent,
+    SelectGroup,
     SelectItem,
     SelectTrigger,
     SelectValue,
@@ -59,18 +63,20 @@ export type BudgetSettings = {
 // ── Shared layout primitives ──────────────────────────────────────────────────
 
 function SettingsSection({
+    id,
     icon: Icon,
     title,
     description,
     children,
 }: {
+    id: string;
     icon: LucideIcon;
     title: string;
     description: string;
     children: ReactNode;
 }) {
     return (
-        <Card>
+        <Card id={id} tabIndex={-1} className="scroll-mt-20">
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <Icon className="size-4 text-muted-foreground" />
@@ -224,7 +230,8 @@ function BudgetRow({ initial }: { initial: BudgetSettings }) {
     const money = new Intl.NumberFormat(initial.locale, {
         style: "currency",
         currency: initial.currency,
-        maximumFractionDigits: 0,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
     });
 
     const openModal = () => {
@@ -270,7 +277,7 @@ function BudgetRow({ initial }: { initial: BudgetSettings }) {
                 open={open}
                 onOpenChange={setOpen}
                 title="Budget"
-                description="Set your income, cycle day, and budget split."
+                description="Set your cycle day and split. Enter 0 to budget from logged earnings."
                 canSave={canSave}
                 saving={saving}
                 onSave={save}
@@ -552,6 +559,7 @@ export function AccountSettings({ initial }: { initial: BudgetSettings }) {
     return (
         <>
             <SettingsSection
+                id="budget"
                 icon={Wallet}
                 title="Budget"
                 description="Income, cycle, and how it splits across your buckets."
@@ -560,6 +568,7 @@ export function AccountSettings({ initial }: { initial: BudgetSettings }) {
             </SettingsSection>
 
             <SettingsSection
+                id="preferences"
                 icon={Globe}
                 title="Preferences"
                 description="Regional formatting and scheduling."
@@ -569,6 +578,7 @@ export function AccountSettings({ initial }: { initial: BudgetSettings }) {
             </SettingsSection>
 
             <SettingsSection
+                id="notifications"
                 icon={Bell}
                 title="Notifications"
                 description="How the Blipko bot keeps you on track."
@@ -581,6 +591,7 @@ export function AccountSettings({ initial }: { initial: BudgetSettings }) {
 
 export function AppearanceCard() {
     const { theme, setTheme } = useTheme();
+    const { current, pending, change } = useTypography();
     const soundEnabled = useSoundStore((s) => s.enabled);
     const setSoundEnabled = useSoundStore((s) => s.setEnabled);
     const privacyOn = usePrivacyStore((s) => s.on);
@@ -589,13 +600,20 @@ export function AppearanceCard() {
     // next-themes: render only after mount to avoid a hydration mismatch.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => setMounted(true), []);
+    // On a direct visit, the anchor may be resolved before this card mounts.
+    useEffect(() => {
+        if (mounted && window.location.hash) {
+            document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+        }
+    }, [mounted]);
     if (!mounted) return null;
 
     return (
         <SettingsSection
+            id="appearance"
             icon={Palette}
             title="Appearance"
-            description="Customize the look and feel of the dashboard."
+            description="Font and text size are saved to your account."
         >
             <InlineRow htmlFor="theme" label="Theme">
                 <Select value={theme} onValueChange={(v) => switchTheme(() => setTheme(v))}>
@@ -608,6 +626,50 @@ export function AppearanceCard() {
                         <SelectItem value="system">System</SelectItem>
                     </SelectContent>
                 </Select>
+            </InlineRow>
+
+            <InlineRow htmlFor="dashboard-font" label="Font">
+                <Select
+                    value={current.openMono ? "openmono" : "system"}
+                    disabled={pending.openMono}
+                    onValueChange={(value) => change("openMono", value === "openmono")}
+                >
+                    <SelectTrigger id="dashboard-font" className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectGroup>
+                            <SelectItem value="system">System default</SelectItem>
+                            <SelectItem value="openmono">
+                                <span className="openmono-preview">OpenMono Regular</span>
+                            </SelectItem>
+                        </SelectGroup>
+                    </SelectContent>
+                </Select>
+            </InlineRow>
+
+            <InlineRow label="Font size" htmlFor="dashboard-font-size">
+                <ToggleGroup.Root
+                    type="single"
+                    id="dashboard-font-size"
+                    aria-label="Font size"
+                    disabled={pending.dashboardFontSize}
+                    value={String(current.dashboardFontSize)}
+                    onValueChange={(value) => {
+                        if (value) change("dashboardFontSize", Number(value));
+                    }}
+                    className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1"
+                >
+                    {FONT_SIZES.map((size) => (
+                        <ToggleGroup.Item
+                            key={size}
+                            value={String(size)}
+                            className="flex h-8 items-center justify-center rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+                        >
+                            {size}%
+                        </ToggleGroup.Item>
+                    ))}
+                </ToggleGroup.Root>
             </InlineRow>
 
             <InlineRow

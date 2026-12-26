@@ -7,7 +7,7 @@ import {
   type IncomeData,
   type IncomeCategoryOption,
 } from "@/lib/actions/income";
-import { formatMoney } from "@/lib/budget";
+import { MoneyAmount } from "@/components/account-money";
 import { Badge } from "@/components/ui/badge";
 import { IncomeRowActions } from "./income-row-actions";
 
@@ -61,7 +61,7 @@ export function getIncomeColumns(
       ),
       cell: ({ row }) => (
         <div className="text-right font-medium text-green-600" data-money>
-          +{formatMoney(row.getValue("amount"))}
+          +<MoneyAmount amount={row.getValue("amount")} />
         </div>
       ),
     },

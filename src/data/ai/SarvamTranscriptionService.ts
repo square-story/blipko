@@ -72,8 +72,6 @@ export class SarvamTranscriptionService {
         }
       }
 
-      console.log(`Transcription successful: "${response.transcript}"`);
-
       const result: TranscriptionResult = {
         text: response.transcript,
         // The translate endpoint might not return language since it translates TO English,

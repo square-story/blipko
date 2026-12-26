@@ -142,10 +142,10 @@ describe("buildCycleReport", () => {
   it("adds an unusual line and one next-cycle action", async () => {
     const { text } = await buildCycleReport(deps(), user, NOW);
     expect(text).toContain(
-      "Unusual this cycle: Eating Out ₹3,000 (usually ₹1,233)",
+      "Unusual this cycle: Eating Out ₹3,000 (usually ₹1,233.33)",
     );
     expect(text).toContain(
-      "💡 Next cycle: keep Eating Out near its usual ₹1,233 — that frees ₹1,767.",
+      "💡 Next cycle: keep Eating Out near its usual ₹1,233.33 — that frees ₹1,766.67.",
     );
   });
 

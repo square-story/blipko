@@ -18,7 +18,7 @@ export const CARRY_EXPENSE_CATEGORY = "Carried Forward";
 // A message that is nothing but a number. Deliberately strict: the moment this
 // matches, the text stops being parsed as an expense, so "500" answers the
 // carry question but "chai 500" still logs a chai.
-const BARE_AMOUNT = /^\s*(?:₹|rs\.?\s*)?([\d,]+)(\.\d{1,2})?\s*$/i;
+const BARE_AMOUNT = /^\s*(?:[₹$£€]\s*|rs\.?\s*)?([\d,]+)(\.\d{1,2})?\s*$/i;
 
 export function parseBareAmount(text: string): number | null {
   const m = BARE_AMOUNT.exec(text ?? "");
@@ -26,7 +26,7 @@ export function parseBareAmount(text: string): number | null {
   // Indian grouping is normal here ("12,700"); the digits are what matter.
   const digits = m[1]!.replace(/,/g, "");
   if (!/^\d{1,9}$/.test(digits)) return null;
-  const n = Math.round(Number(digits + (m[2] ?? "")));
+  const n = Number(digits + (m[2] ?? ""));
   return n > 0 ? n : null;
 }
 
