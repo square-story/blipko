@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,8 +27,11 @@ import { removeWithUndo } from "./remove-with-undo";
 type Categories = {categories: CategoryStat[]; incomeCategories: IncomeCategoryOption[]};
 type Type = LedgerRow["type"];
 
-export function AddTransaction({categories,incomeCategories,initialType}: Categories & {initialType?:string}) {
-  const [adding,setAdding] = useState<Type|null>(initialType === "expense" || initialType === "income" ? initialType : null);
+export function AddTransaction({categories,incomeCategories}: Categories) {
+  const params = useSearchParams();
+  const add = params.get("add");
+  const [selected,setAdding] = useState<Type|null>(null);
+  const adding = selected ?? (add === "1" ? (params.get("type") === "income" ? "income" : "expense") : add);
   const close = () => {
     setAdding(null);
     const url = new URL(window.location.href);

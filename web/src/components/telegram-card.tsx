@@ -34,7 +34,7 @@ export function TelegramCard() {
     };
 
     return (
-        <Card>
+        <Card id="telegram" tabIndex={-1} className="scroll-mt-20">
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <Send className="size-4 text-muted-foreground" />

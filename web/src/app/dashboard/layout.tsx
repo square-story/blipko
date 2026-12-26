@@ -1,4 +1,5 @@
 import { AccountMoney } from "@/components/account-money";
+import { TypographyProvider } from "@/components/providers/typography-provider";
 import { prisma } from "@/lib/prisma";
 import AdminPanelLayout from "@/components/admin-panel/admin-panel-layout";
 import { auth } from "@/auth";
@@ -20,15 +21,19 @@ export default async function Layout({
         redirect("/api/auth/signin?callbackUrl=/dashboard");
     }
 
-    const preferences = await prisma.user.findUniqueOrThrow({
+    const { openMono, dashboardFontSize, ...money } = await prisma.user.findUniqueOrThrow({
         where: { id: session.user.id },
-        select: { currency: true, locale: true },
+        select: { currency: true, locale: true, openMono: true, dashboardFontSize: true },
     });
 
     return (
         <>
             <script dangerouslySetInnerHTML={{ __html: PRIVACY_PREPAINT }} />
-            <AdminPanelLayout user={session.user}><AccountMoney {...preferences}>{children}</AccountMoney></AdminPanelLayout>
+            <TypographyProvider key={session.user.id} initial={{ openMono, dashboardFontSize }}>
+                <AdminPanelLayout user={session.user}>
+                    <AccountMoney {...money}>{children}</AccountMoney>
+                </AdminPanelLayout>
+            </TypographyProvider>
         </>
     );
 }

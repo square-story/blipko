@@ -40,7 +40,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Tra
   const pages = Math.max(1,Math.ceil(counts.total/perPage));
   const page = Math.max(1, Math.min(pages, Math.floor(Number(value("page"))) || 1));
   const rows = await getLedgerRows(userId,filters,{offset:(page-1)*perPage,limit:perPage});
-  const initialType = value("add") === "1" ? (type === "income" ? "income" : "expense") : value("add");
   const categoryIds = value("categoryId") || "";
   const buckets = value("bucket") || "";
   return <ContentLayout title="Transactions">
@@ -64,7 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Tra
               </Link>
             </Button>
           ))}
-          <AddTransaction categories={categories} incomeCategories={incomeCategories} initialType={initialType}/>
+          <AddTransaction categories={categories} incomeCategories={incomeCategories}/>
         </div>
       </div>
       {(tool === "import" || tool === "export") && (

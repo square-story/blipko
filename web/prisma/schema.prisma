@@ -78,6 +78,10 @@ model User {
   timezone      String   @default("Asia/Kolkata") // IANA tz — drives scheduling
   payday        Int      @default(1)
 
+  // Dashboard typography, set from Account > Appearance.
+  openMono          Boolean @default(false)
+  dashboardFontSize Int     @default(100)
+
   // Lifecycle
   isEarlyAdopter Boolean @default(true)
   hasOnboarded   Boolean @default(false)

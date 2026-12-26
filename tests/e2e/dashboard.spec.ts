@@ -138,6 +138,84 @@ test("navigation, empty state, and accessible controls", async ({ page }) => {
   expect(duplicateKeyErrors).toEqual([]);
 });
 
+test("dashboard search opens settings and quick actions, typography persists", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const search = async (term: string, label: string) => {
+    await page.getByRole("button", { name: "Search dashboard" }).click();
+    const input = dialog.getByRole("combobox");
+    await expect(input).toHaveValue("");
+    await input.fill(term);
+    await dialog.getByRole("option", { name: label, exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await page.goto("/dashboard");
+  await search("font size", "Appearance");
+  await expect(page).toHaveURL("/dashboard/account#appearance", {
+    timeout: 15000,
+  });
+  const font = page.getByRole("combobox", { name: "Font", exact: true });
+  const size = (n: number) =>
+    page.getByRole("radio", { name: n + "%", exact: true });
+  await expect(font).toBeInViewport();
+  await expect(font).toHaveText("System default");
+  await expect(size(100)).toBeChecked();
+  await font.click();
+  await page.getByRole("option", { name: "OpenMono Regular" }).click();
+  await size(120).click();
+  const readFont = () =>
+    db.user.findUnique({
+      where: { id: userId },
+      select: { openMono: true, dashboardFontSize: true },
+    });
+  await expect
+    .poll(readFont)
+    .toEqual({ openMono: true, dashboardFontSize: 120 });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.reload();
+  await expect(size(120)).toBeChecked();
+  await expect(font).toHaveCSS("font-family", /^OpenMono/);
+  await expect(font).toHaveCSS("font-weight", "400");
+  await expect(font).toHaveCSS("font-size", "16.8px");
+  expect(
+    await page.evaluate(
+      async () => (await document.fonts.load("400 16px OpenMono")).length,
+    ),
+  ).toBeGreaterThan(0);
+  await expect(size(120)).toBeInViewport();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await search("tokens", "AI usage and credits");
+  await expect(page.getByRole("region", { name: "AI usage" })).toBeVisible();
+  await expect(page.locator("body")).toHaveCSS("font-family", /^OpenMono/);
+  await search("openmono", "Appearance");
+  await expect(font).toBeInViewport();
+  await font.click();
+  await page.getByRole("option", { name: "System default" }).click();
+  await size(100).click();
+  await expect
+    .poll(readFont)
+    .toEqual({ openMono: false, dashboardFontSize: 100 });
+  await expect(font).toHaveCSS("font-size", "14px");
+  await expect(font).not.toHaveCSS("font-family", /OpenMono/);
+  await search("payday", "Budget and payday");
+  await expect(page.locator("#budget")).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/dashboard/transactions");
+  for (const kind of ["expense", "expense", "income"]) {
+    await search("add " + kind, "Add " + kind);
+    const editor = page.getByRole("dialog", {
+      name: new RegExp("Add " + kind, "i"),
+    });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+  }
+});
+
 test("create expense and income, reload, search, and verify persisted records", async ({
   page,
 }) => {
