@@ -9,7 +9,7 @@ import {
   generateWebApplicationSchema,
   generateWebsiteSchema,
 } from "@/lib/seo";
-import { Analytics } from "@vercel/analytics/next";
+import { SiteAnalytics } from "@/components/providers/site-analytics";
 import { DM_Sans } from "next/font/google";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import "./globals.css";
@@ -98,7 +98,7 @@ export default function RootLayout({
           </NuqsAdapter>
           <SoundProvider />
           <StaleDeployReload />
-          <Analytics />
+          <SiteAnalytics />
           <Toaster />
         </ThemeProvider>
       </body>

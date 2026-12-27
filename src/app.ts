@@ -1,6 +1,7 @@
 import express, { Application, NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 
+import { checkScheduler } from "./presentation/controllers/adminAlerts";
 import { env } from "./config/env";
 import { publishAiLimit } from "./data/repositories/aiQuota";
 import { prisma } from "./data/prisma/client";
@@ -27,7 +28,7 @@ const webhookLimiter = rateLimit({
 
 app.use("/api/webhooks", webhookLimiter);
 app.use("/api/webhooks/telegram", telegramRoutes);
-// Scheduled jobs, driven by an external hourly cron (guarded by CRON_SECRET).
+// Scheduled jobs, driven by GitHub Actions (guarded by CRON_SECRET).
 app.use("/api/cron", cronRoutes);
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
@@ -42,6 +43,13 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 const port = env.PORT;
 
 if (process.env.NODE_ENV !== "test") {
+  const started = Date.now();
+  if (env.ADMIN_TELEGRAM_CHAT_ID) {
+    setInterval(
+      () => void checkScheduler(prisma, started),
+      10 * 60_000,
+    ).unref();
+  }
   const server = app.listen(port, () => {
     process.stdout.write(`🚀 Blipko budget bot listening on port ${port}\n`);
     publishAiLimit(prisma, env.AI_DAILY_MESSAGE_LIMIT).catch((err) =>

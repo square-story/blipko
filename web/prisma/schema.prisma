@@ -135,6 +135,11 @@ model User {
   pendingActions       PendingAction[]
   pendingDeliveries    ProcessedMessage[]
   aiUsage              AiDailyUsage?
+  adminChanges         AdminAudit[]          @relation("AdminActor")
+  accountChanges       AdminAudit[]          @relation("AdminTarget")
+  control              AccountControl?
+  activity             DailyActivity[]
+  providerCalls        ProviderCall[]
   telegramLinkToken    TelegramLinkToken?
   clarityScores        ClarityScore[]
 }
@@ -644,4 +649,85 @@ model AiDailyUsage {
 model AiUsagePolicy {
   id         Int @id
   dailyLimit Int
+}
+
+// Server-side operational controls. Absence means normal early-access behavior.
+model AccountControl {
+  userId     String    @id
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  suspended  Boolean   @default(false)
+  dailyLimit Int?
+  limitUntil DateTime? @db.Timestamptz(3)
+}
+
+model AdminSettings {
+  id         Int     @id
+  dailyLimit Int?
+  voice      Boolean @default(true)
+  reminders  Boolean @default(true)
+  budgetUsd  Float?
+}
+
+// One row per active UTC date. No messages, account balances or amounts.
+model DailyActivity {
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day      DateTime @db.Date
+  lastSeen DateTime @default(now()) @db.Timestamptz(3)
+  web      Boolean  @default(false)
+  telegram Int      @default(0)
+  credits  Int      @default(0)
+  blocked  Int      @default(0)
+
+  @@id([userId, day])
+  @@index([day])
+}
+
+// A retry may cost money even when it consumes no additional credits.
+model ProviderCall {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  model        String
+  failed       Boolean
+  durationMs   Int
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  voiceSeconds Int?
+  estimatedUsd Float?
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model JobRun {
+  id         String   @id @default(cuid())
+  job        String
+  startedAt  DateTime @default(now()) @db.Timestamptz(3)
+  durationMs Int?
+  processed  Int      @default(0)
+  failures   Int      @default(0)
+
+  @@index([job, startedAt])
+}
+
+model AdminAudit {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  actor     User     @relation("AdminActor", fields: [actorId], references: [id], onDelete: Cascade)
+  target    User?    @relation("AdminTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  actorId   String
+  targetId  String?
+  action    String
+  reason    String
+  details   Json
+
+  @@index([createdAt])
+  @@index([targetId, createdAt])
+}
+
+model AdminAlert {
+  key    String   @id
+  sentAt DateTime @default(now()) @db.Timestamptz(3)
 }

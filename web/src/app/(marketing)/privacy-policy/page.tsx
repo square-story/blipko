@@ -90,7 +90,7 @@ export default function PrivacyPolicyPage() {
                                     <li><strong>Chat History:</strong> Your recent messages to the bot and its replies, used to give the AI context on follow-up questions.</li>
                                     <li><strong>Parse Logs:</strong> For every message the AI interprets, we store the original text, the structured result, and a confidence score. This is what lets us find and fix cases where the bot misread you.</li>
                                     <li><strong>Budget Settings:</strong> Your monthly income, payday, currency, timezone, bucket split and per-category budgets.</li>
-                                    <li><strong>Usage Data:</strong> Page-view analytics for the web dashboard, collected via Vercel Analytics. Hosting and application logs are handled by Railway.</li>
+                                    <li><strong>Usage Data:</strong> We record daily dashboard activity, Telegram interaction counts, AI credits and technical details of provider calls such as token counts, audio duration, failures and estimated costs. The administrator uses these details for support and maintenance and records changes to account access and limits. Vercel Analytics collects page-view analytics. Railway handles hosting and application logs.</li>
                                 </ul>
                             </Section>
 
@@ -185,6 +185,7 @@ export default function PrivacyPolicyPage() {
                                 <ul className="list-disc pl-6 space-y-2 mt-4 text-muted-foreground">
                                     <li>Chat history stops being used for AI context after 7 days. Expired history is deleted on the next successful cleanup, scheduled every 20 minutes.</li>
                                     <li>Voice audio is deleted immediately after transcription.</li>
+                                    <li>We remove provider call records after 100 days at the next successful cleanup. Daily activity counts and account support records are kept until account deletion.</li>
                                     <li>
                                         The original text of a logged transaction is kept for as long as that
                                         transaction exists, because it is stored with the entry. Deleting an

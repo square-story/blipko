@@ -4,6 +4,7 @@ import { IMessagingPlatform } from "../interfaces/IMessagingPlatform";
 import { formatMoney, sanitizeMd } from "./budgetMath";
 
 export interface SendBoxTargetAlertsResult {
+  failures?: number;
   sent: number;
 }
 
@@ -21,6 +22,7 @@ export class SendBoxTargetAlertsUseCase {
   async execute(): Promise<SendBoxTargetAlertsResult> {
     const users = await this.userRepository.findOnboardedWithTelegram();
 
+    let failures = 0;
     let sent = 0;
     for (const user of users) {
       if (!user.telegramId) continue;
@@ -42,10 +44,11 @@ export class SendBoxTargetAlertsUseCase {
           sent++;
         }
       } catch (err) {
+        failures++;
         // One user's failure must not abort the batch.
         console.error(`Box target alert failed for user ${user.id}:`, err);
       }
     }
-    return { sent };
+    return { ...(failures && { failures }), sent };
   }
 }

@@ -89,6 +89,8 @@ export async function exportMyData(): Promise<{
       conversationMessages: true,
       pendingActions: true,
       clarityScores: true,
+      activity: true,
+      providerCalls: true,
     },
   });
   if (!user) return { success: false, message: "Account not found" };

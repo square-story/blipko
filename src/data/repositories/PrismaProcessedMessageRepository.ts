@@ -37,7 +37,9 @@ export class PrismaProcessedMessageRepository implements IProcessedMessageReposi
         if (expectedUserId) {
           // The chat may have been unlinked while the parser was running.
           const [owner] = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM "User" WHERE "telegramId" = ${telegramId} FOR UPDATE`;
+          SELECT id FROM "User" WHERE "telegramId" = ${telegramId}
+          AND NOT EXISTS (SELECT 1 FROM "AccountControl" WHERE "userId" = "User".id AND suspended)
+          FOR UPDATE`;
           if (owner?.id !== expectedUserId) return undefined;
         }
         const queue = new TelegramReplyQueue();
@@ -88,9 +90,15 @@ export class PrismaProcessedMessageRepository implements IProcessedMessageReposi
             row.userId &&
             (await tx.user.findUnique({
               where: { id: row.userId },
-              select: { telegramId: true },
+              select: {
+                telegramId: true,
+                control: { select: { suspended: true } },
+              },
             }));
-          if (row.userId && (!owner || owner.telegramId !== to)) {
+          if (
+            row.userId &&
+            (!owner || owner.control?.suspended || owner.telegramId !== to)
+          ) {
             // Never send a pending financial reply to a disconnected chat.
             rest.length = 0;
           } else if (editId) {

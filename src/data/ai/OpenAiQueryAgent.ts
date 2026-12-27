@@ -1,4 +1,4 @@
-import { recordTokenUsage } from "./usage";
+import { measureCall } from "./usage";
 import OpenAI from "openai";
 import {
   IFinancialQueryAgent,
@@ -45,20 +45,22 @@ export class OpenAiQueryAgent implements IFinancialQueryAgent {
     ];
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const completion = await this.client.chat.completions.create({
-        model: this.model,
-        ...(this.model.startsWith("gpt-6-luna")
-          ? { reasoning_effort: "none" as const }
-          : {}),
-        messages,
-        tools: toolSchemas,
-        tool_choice: "auto",
-      });
-
-      recordTokenUsage(
+      const completion = await measureCall(
         this.model,
-        completion.usage?.prompt_tokens,
-        completion.usage?.completion_tokens,
+        () =>
+          this.client.chat.completions.create({
+            model: this.model,
+            ...(this.model.startsWith("gpt-6-luna")
+              ? { reasoning_effort: "none" as const }
+              : {}),
+            messages,
+            tools: toolSchemas,
+            tool_choice: "auto",
+          }),
+        (completion) => [
+          completion.usage?.prompt_tokens,
+          completion.usage?.completion_tokens,
+        ],
       );
       const msg = completion.choices[0]?.message;
       if (!msg) throw new Error("OpenAiQueryAgent: empty completion.");

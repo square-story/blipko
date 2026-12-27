@@ -33,6 +33,12 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
   beforeAll(async () => {
     vi.stubEnv("DATABASE_URL", url!);
     vi.stubEnv("AI_DAILY_MESSAGE_LIMIT", "5");
+    vi.stubEnv("ADMIN_TELEGRAM_CHAT_ID", "");
+    vi.stubEnv(
+      "AI_TOKEN_RATES_USD",
+      JSON.stringify({ parser: { input: 1, output: 2 } }),
+    );
+    vi.stubEnv("AI_VOICE_USD_PER_MINUTE", "0.12");
     vi.stubEnv("TELEGRAM_WEBHOOK_SECRET", "test-secret");
     for (const key of [
       "TELEGRAM_BOT_TOKEN",
@@ -145,6 +151,9 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
     const where = { userId: u.id };
     const { updateKeys } = await db.aiDailyUsage.findUniqueOrThrow({ where });
     expect(await reserveAiMessage(db, u.id, updateKeys[0]!, 3)).toBe(3);
+    expect(await db.dailyActivity.findFirstOrThrow({ where })).toMatchObject({
+      credits: 3,
+    });
     await db.aiDailyUsage.update({
       where,
       data: { day: new Date("2020-01-01"), inputTokens: 52, outputTokens: 17 },
@@ -172,6 +181,16 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
       webhook(message(b.telegramId, "coffee")),
     ]);
     await webhook(first);
+    expect(
+      await db.dailyActivity.findFirstOrThrow({ where: { userId: a.id } }),
+    ).toMatchObject({ credits: 1, telegram: 1 });
+    const calls = await db.providerCall.findMany({ where: { userId: a.id } });
+    expect(calls).toHaveLength(2);
+    expect(calls.find((c) => c.model === "parser")?.estimatedUsd).toBeCloseTo(
+      0.000064,
+      8,
+    );
+    expect(calls.find((c) => c.model === "assistant")?.estimatedUsd).toBeNull();
     const read = (userId: string) =>
       db.aiDailyUsage.findUniqueOrThrow({ where: { userId } });
     expect(await read(a.id)).toMatchObject({
@@ -190,6 +209,40 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
     });
   });
 
+  it("honors suspension and temporary limits without affecting command access after reactivation", async () => {
+    const u = await user({
+      control: {
+        create: {
+          suspended: true,
+          dailyLimit: 0,
+          limitUntil: new Date(Date.now() + 3600000),
+        },
+      },
+    });
+    await webhook(message(u.telegramId));
+    expect(await db.dailyActivity.count({ where: { userId: u.id } })).toBe(0);
+    await db.accountControl.update({
+      where: { userId: u.id },
+      data: { suspended: false },
+    });
+    expect((await webhook(message(u.telegramId))).data.response).toContain(
+      "Daily AI limit",
+    );
+    expect((await webhook(message(u.telegramId, "/status"))).data.intent).toBe(
+      "STATUS",
+    );
+    expect(parse).not.toHaveBeenCalled();
+    expect(
+      await db.dailyActivity.findFirstOrThrow({ where: { userId: u.id } }),
+    ).toMatchObject({ blocked: 1, credits: 0 });
+    await db.accountControl.update({
+      where: { userId: u.id },
+      data: { limitUntil: new Date(0) },
+    });
+    await webhook(message(u.telegramId));
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks text and voice before provider calls but leaves commands and other accounts available", async () => {
     const u = await user();
     const { reserveAiMessage } =
@@ -206,7 +259,11 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
       );
       const audio = (id: number) => ({
         update_id: nextId++,
-        message: { chat: { id }, message_id: 7, voice: { file_id: "abc" } },
+        message: {
+          chat: { id },
+          message_id: 7,
+          voice: { file_id: "abc", duration: 30 },
+        },
       });
       expect(
         (await webhook(audio(Number(u.telegramId)))).data.response,
@@ -219,6 +276,15 @@ describe.skipIf(!url)("Telegram webhook with PostgreSQL", () => {
       expect(parse).not.toHaveBeenCalled();
       const other = await user();
       await webhook(audio(Number(other.telegramId)));
+      expect(
+        await db.providerCall.findFirstOrThrow({
+          where: { userId: other.id, model: "sarvam" },
+        }),
+      ).toMatchObject({
+        voiceSeconds: 30,
+        estimatedUsd: expect.closeTo(0.06, 8),
+        failed: false,
+      });
       expect(parse).toHaveBeenCalledTimes(1);
       expect(
         (

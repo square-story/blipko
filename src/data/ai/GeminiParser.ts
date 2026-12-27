@@ -1,4 +1,4 @@
-import { recordTokenUsage } from "./usage";
+import { measureCall } from "./usage";
 import { GoogleGenAI, Type, Schema } from "@google/genai";
 import { IAiParser, ParseContext } from "../../domain/services/IAiParser";
 import {
@@ -109,29 +109,31 @@ export class GeminiParser implements IAiParser {
     const promptText = `[Today: ${ctx.today}]\n${text}`;
 
     const startedAt = Date.now();
-    const response = await this.client.models.generateContent({
-      model: this.modelName,
-      // History lives inside the system instruction as a bounded data block,
-      // not as real model turns — see historyBlock.ts.
-      contents: [{ role: "user", parts: [{ text: promptText }] }],
-      config: {
-        systemInstruction: buildBudgetSystemPrompt(
-          ctx.categories,
-          ctx.incomeCategories,
-          ctx.history,
-          ctx.assistantMode,
-          ctx.currency,
-        ),
-        responseMimeType: "application/json",
-        responseSchema: budgetSchema,
-        temperature: 0.1,
-      },
-    });
-
-    recordTokenUsage(
+    const response = await measureCall(
       this.modelName,
-      response?.usageMetadata?.promptTokenCount,
-      response?.usageMetadata?.candidatesTokenCount,
+      () =>
+        this.client.models.generateContent({
+          model: this.modelName,
+          // History lives inside the system instruction as a bounded data block,
+          // not as real model turns — see historyBlock.ts.
+          contents: [{ role: "user", parts: [{ text: promptText }] }],
+          config: {
+            systemInstruction: buildBudgetSystemPrompt(
+              ctx.categories,
+              ctx.incomeCategories,
+              ctx.history,
+              ctx.assistantMode,
+              ctx.currency,
+            ),
+            responseMimeType: "application/json",
+            responseSchema: budgetSchema,
+            temperature: 0.1,
+          },
+        }),
+      (response) => [
+        response?.usageMetadata?.promptTokenCount,
+        response?.usageMetadata?.candidatesTokenCount,
+      ],
     );
     log.info("parse.done", {
       model: this.modelName,

@@ -27,6 +27,11 @@ const envSchema = z.object({
     ),
   AI_VOICE_USD_PER_MINUTE: z.coerce.number().nonnegative().optional(),
   SARVAM_API_KEY: z.string().default(""),
+  ADMIN_TELEGRAM_CHAT_ID: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .or(z.literal(""))
+    .optional(),
   TELEGRAM_BOT_TOKEN: z.string(),
   TELEGRAM_WEBHOOK_SECRET: z.string().min(1),
   // Public URL of the web dashboard, used in the bot's onboarding hand-off.

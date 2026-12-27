@@ -2,6 +2,8 @@ import { AccountMoney } from "@/components/account-money";
 import { TypographyProvider } from "@/components/providers/typography-provider";
 import { prisma } from "@/lib/prisma";
 import AdminPanelLayout from "@/components/admin-panel/admin-panel-layout";
+import { isOwner } from "@/lib/admin";
+import { ActivityTracker } from "./activity-tracker";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 
@@ -30,7 +32,8 @@ export default async function Layout({
         <>
             <script dangerouslySetInnerHTML={{ __html: PRIVACY_PREPAINT }} />
             <TypographyProvider key={session.user.id} initial={{ openMono, dashboardFontSize }}>
-                <AdminPanelLayout user={session.user}>
+                <ActivityTracker />
+                <AdminPanelLayout user={{ ...session.user, isAdmin: isOwner(session.user.id) }}>
                     <AccountMoney {...money}>{children}</AccountMoney>
                 </AdminPanelLayout>
             </TypographyProvider>

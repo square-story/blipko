@@ -41,7 +41,10 @@ export class PrismaRecurringRuleRepository implements IRecurringRuleRepository {
 
   async findAllActive(): Promise<RecurringRule[]> {
     return this.prisma.recurringRule.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        user: { control: { isNot: { suspended: true } } },
+      },
       orderBy: { dayOfMonth: "asc" },
     });
   }

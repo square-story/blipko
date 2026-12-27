@@ -22,6 +22,7 @@ const REPORT_HOUR = 7;
 const REPORT_WINDOW_HOURS = 4;
 
 export interface SendCycleReportResult {
+  failures?: number;
   sent: number;
 }
 
@@ -46,6 +47,7 @@ export class SendCycleReportUseCase {
   ): Promise<SendCycleReportResult> {
     const users = await this.userRepository.findOnboardedWithTelegram();
 
+    let failures = 0;
     let sent = 0;
     for (const user of users) {
       try {
@@ -53,11 +55,12 @@ export class SendCycleReportUseCase {
           this.reportUser(user, now, force),
         );
       } catch (err) {
+        failures++;
         // One user's failure must not abort the batch.
         console.error(`Cycle report failed for user ${user.id}:`, err);
       }
     }
-    return { sent };
+    return { ...(failures && { failures }), sent };
   }
 
   private async reportUser(

@@ -86,6 +86,7 @@ export type NudgeSkipReason =
   | "noIncome";
 
 export interface SendBudgetNudgesResult {
+  failures?: number;
   sent: number;
   considered: number;
   // Why the other users got nothing — without this, `sent: 0` is indistinguishable
@@ -122,6 +123,7 @@ export class SendBudgetNudgesUseCase {
   ): Promise<SendBudgetNudgesResult> {
     const users = await this.userRepository.findOnboardedWithTelegram();
 
+    let failures = 0;
     let sent = 0;
     const skipped: Record<NudgeSkipReason, number> = {
       noTelegram: 0,
@@ -137,11 +139,17 @@ export class SendBudgetNudgesUseCase {
         sent += result.sent;
         if (result.skip) skipped[result.skip]++;
       } catch (err) {
+        failures++;
         // One user's failure must not abort the batch.
         console.error(`Nudge failed for user ${user.id}:`, err);
       }
     }
-    return { sent, considered: users.length, skipped };
+    return {
+      ...(failures && { failures }),
+      sent,
+      considered: users.length,
+      skipped,
+    };
   }
 
   private async nudgeUser(

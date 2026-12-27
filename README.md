@@ -331,3 +331,59 @@ numeric `input` and `output` rates in USD per million tokens. Voice uses
 usage produce a null estimate. Sum `estimatedUsd` by user and model for an
 estimate. An update can involve several calls, and estimates exclude provider
 discounts and unreported usage. Use provider billing controls for a hard spend cap.
+
+### Owner dashboard
+
+Blipko uses the existing Google session and a single server-side owner ID.
+`/admin` and every admin mutation deny access when `ADMIN_USER_ID` is missing
+or does not match the signed-in account. No payment setup is required.
+
+1. Apply migrations with `pnpm exec prisma migrate deploy` from the repository
+   root. Regenerate both clients with `pnpm exec prisma generate` and
+   `pnpm --dir web postinstall`. Deploy the bot and web app against the same
+   migrated database.
+2. Sign in with your Google account. Copy your internal `User.id` from
+   `user.id` at `/api/auth/session` while signed in. For a database lookup,
+   run `SELECT id FROM "User" WHERE email = 'your-email@example.com';`.
+   Set that exact ID as `ADMIN_USER_ID` on the **web** service, then restart it.
+   The profile menu will show **Admin**. Open `/admin` and verify a second
+   account sees a 404. Removing the variable and restarting disables access.
+3. Optionally set `ADMIN_BACKEND_URL` on the **web** service to the trusted
+   backend origin for the live `/health` check. It checks HTTP availability.
+   The other health indicators use job runs, provider calls and queued replies.
+4. To enable Telegram alerts, start the bot from your private chat, verify the
+   linked account, and look up its `telegramId` in the database. Set
+   `ADMIN_TELEGRAM_CHAT_ID` on the **bot** service to this positive numeric
+   chat ID. Set `WEB_APP_URL` to the dashboard origin and restart the bot.
+   Configure the model and voice rates above for cost monitoring.
+
+**Daily operation**
+
+- Overview and AI & usage use UTC dates. Daily activity includes opening the
+  dashboard, a processed Telegram interaction or a reserved AI credit. History
+  begins when tracking is deployed. Transaction counts use transaction dates,
+  including imports and recurring entries. Missing provider prices are excluded.
+- Users can be suspended, reactivated, disconnected from Telegram or given a
+  24-hour credit override. Suspension signs the user out and pauses their
+  Telegram and scheduled processing. Disconnect clears pending replies and link
+  tokens. Neither operation deletes financial records. Changes require a
+  reason and create an audit record. Omit customer details from the reason.
+- Settings can override the bot's default daily allowance. Blank restores the
+  configured default. Zero pauses AI even for accounts with a temporary override.
+  Pausing reminders covers budget nudges, cycle reports and savings alerts.
+  Recurring entries continue to run.
+- Telegram alerts cover webhook errors, failed jobs, no cleanup run for 90
+  minutes, replies pending over 15 minutes, three or more failed provider calls
+  in an hour and the optional daily USD threshold. Each alert type is limited
+  to one notification per hour. Alerts depend on the bot, database and Telegram
+  being available. Use external uptime monitoring for complete outages.
+- Use the workflow link in System health to trigger an ordinary scheduled tick.
+  It respects time windows and existing deduplication. Per-user failures appear
+  in the job history even when the rest of a batch finishes.
+- Cleanup removes provider call and job records after 100 days. Account deletion
+  cascades to activity, controls, usage and associated admin changes.
+
+For an end-to-end check use a disposable, migrated local database whose name
+starts with `blipko_admin_`. Point `DATABASE_URL` at it and run
+`ADMIN_USER_ID=local-owner RUN_ADMIN_DB_TEST=1 pnpm test:e2e:web admin.spec.ts`.
+This test creates its own sessions and changes global settings in the test database.

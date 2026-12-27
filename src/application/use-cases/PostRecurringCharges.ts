@@ -19,6 +19,7 @@ const RECURRING_HOUR = 6;
 const RECURRING_WINDOW_HOURS = 4;
 
 export interface PostRecurringChargesResult {
+  failures?: number;
   posted: number;
 }
 
@@ -45,6 +46,7 @@ export class PostRecurringChargesUseCase {
     const rules = await this.recurringRuleRepository.findAllActive();
     const userCache = new Map<string, User | null>();
 
+    let failures = 0;
     let posted = 0;
     for (const rule of rules) {
       try {
@@ -81,11 +83,12 @@ export class PostRecurringChargesUseCase {
         );
         posted++;
       } catch (err) {
+        failures++;
         // One rule's failure must not abort the batch.
         console.error(`Recurring post failed for rule ${rule.id}:`, err);
       }
     }
-    return { posted };
+    return { ...(failures && { failures }), posted };
   }
 
   private async post(

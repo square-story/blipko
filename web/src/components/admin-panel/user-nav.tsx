@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LayoutGrid, LogOut, User } from "lucide-react";
+import { LayoutGrid, LogOut, ShieldCheck, User } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { useUserStore } from "@/hooks/use-user-store";
 
@@ -70,6 +70,11 @@ export function UserNav() {
               Account
             </Link>
           </DropdownMenuItem>
+          {user?.isAdmin && (
+            <DropdownMenuItem asChild>
+              <Link href="/admin" prefetch={false}><ShieldCheck />Admin</Link>
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="hover:cursor-pointer" onClick={() => signOut({ callbackUrl: "/" })}>

@@ -1,4 +1,4 @@
-import { recordTokenUsage } from "./usage";
+import { measureCall } from "./usage";
 import OpenAI from "openai";
 import { IAiParser, ParseContext } from "../../domain/services/IAiParser";
 import {
@@ -26,44 +26,43 @@ export class OpenAIParser implements IAiParser {
     const promptText = `[Today: ${ctx.today}]\n${text}`;
 
     const startedAt = Date.now();
-    const completion = await this.client.chat.completions.create({
-      model: env.OPENAI_PARSER_MODEL,
-      // History lives inside the system prompt as a bounded data block, not as
-      // real assistant turns — see historyBlock.ts.
-      messages: [
-        {
-          role: "system",
-          content: buildBudgetSystemPrompt(
-            ctx.categories,
-            ctx.incomeCategories,
-            ctx.history,
-            ctx.assistantMode,
-            ctx.currency,
-          ),
-        },
-        { role: "user", content: promptText },
-      ],
-      // Strict json_schema, not json_object: json_object only guarantees valid
-      // JSON *syntax*, which let the model drop the `transactions` envelope and
-      // return a bare transaction object.
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "budget_batch",
-          strict: true,
-          schema: openaiBudgetSchema,
-        },
-      },
-    });
-
-    recordTokenUsage(
+    const completion = await measureCall(
       env.OPENAI_PARSER_MODEL,
-      completion.usage?.prompt_tokens,
-      completion.usage?.completion_tokens,
+      () =>
+        this.client.chat.completions.create({
+          model: env.OPENAI_PARSER_MODEL,
+          // History lives inside the system prompt as a bounded data block, not as
+          // real assistant turns — see historyBlock.ts.
+          messages: [
+            {
+              role: "system",
+              content: buildBudgetSystemPrompt(
+                ctx.categories,
+                ctx.incomeCategories,
+                ctx.history,
+                ctx.assistantMode,
+                ctx.currency,
+              ),
+            },
+            { role: "user", content: promptText },
+          ],
+          // Strict json_schema, not json_object: json_object only guarantees valid
+          // JSON *syntax*, which let the model drop the `transactions` envelope and
+          // return a bare transaction object.
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "budget_batch",
+              strict: true,
+              schema: openaiBudgetSchema,
+            },
+          },
+        }),
+      (completion) => [
+        completion.usage?.prompt_tokens,
+        completion.usage?.completion_tokens,
+      ],
     );
-    // The only record of what a parse costs. Tokens come straight off the
-    // response; the rupee figure is computed offline from these, so a price
-    // change never means a code change.
     log.info("parse.done", {
       model: env.OPENAI_PARSER_MODEL,
       latencyMs: Date.now() - startedAt,

@@ -6,6 +6,7 @@ import { PostRecurringChargesUseCase } from "../../application/use-cases/PostRec
 import { SendCycleReportUseCase } from "../../application/use-cases/SendCycleReport";
 import { SendBoxTargetAlertsUseCase } from "../../application/use-cases/SendBoxTargetAlerts";
 import { chatCutoff } from "../../utils/chatRetention";
+import { notifyAdmin, checkAlerts } from "./adminAlerts";
 import { logger } from "../../utils/logger";
 
 const log = logger.child({ component: "cron" });
@@ -49,21 +50,77 @@ export class CronController {
       const wants = (name: string) => !only || only === name;
 
       // Expire history on every tick, even if a later scheduled job fails.
-      const data: Record<string, unknown> = { pruned: await this.prune() };
-      if (wants("recurring")) {
-        data.recurring = await this.postRecurringCharges.execute(now, force);
+      const data: Record<string, unknown> = {};
+      const settings = await this.prisma.adminSettings.findUnique({
+        where: { id: 1 },
+      });
+      let failed = false;
+      const run = async (
+        job: string,
+        execute: () => Promise<{
+          sent?: number;
+          posted?: number;
+          failures?: number;
+          conversations?: number;
+          processed?: number;
+        }>,
+      ) => {
+        const start = Date.now();
+        let processed = 0,
+          failures = 0;
+        try {
+          const result = await execute();
+          data[job] = result;
+          processed =
+            result.sent ??
+            result.posted ??
+            (result.conversations ?? 0) + (result.processed ?? 0);
+          failures = result.failures ?? 0;
+        } catch (err) {
+          failed = true;
+          failures = 1;
+          log.error("Scheduled job failed", { job, err });
+        }
+        await this.prisma.jobRun
+          .create({
+            data: {
+              job,
+              startedAt: new Date(start),
+              durationMs: Date.now() - start,
+              processed,
+              failures,
+            },
+          })
+          .catch((err) =>
+            log.error("Could not persist job status", { job, err }),
+          );
+        if (failures)
+          await notifyAdmin(
+            this.prisma,
+            job,
+            `${job} had ${failures} failure(s).`,
+          );
+      };
+      await run("pruned", () => this.prune());
+      if (wants("recurring"))
+        await run("recurring", () =>
+          this.postRecurringCharges.execute(now, force),
+        );
+      if (settings?.reminders !== false) {
+        if (wants("nudges"))
+          await run("nudges", () => this.sendBudgetNudges.execute(now, force));
+        if (wants("report"))
+          await run("report", () => this.sendCycleReport.execute(now, force));
+        if (wants("boxes"))
+          await run("boxes", () => this.sendBoxTargetAlerts.execute());
       }
-      if (wants("nudges")) {
-        data.nudges = await this.sendBudgetNudges.execute(now, force);
+      await checkAlerts(this.prisma, now, settings?.budgetUsd ?? null).catch(
+        (err) => log.error("Admin monitoring failed", { err }),
+      );
+      if (failed) {
+        res.status(500).json({ success: false, data });
+        return;
       }
-      if (wants("report")) {
-        data.report = await this.sendCycleReport.execute(now, force);
-      }
-      if (wants("boxes")) {
-        // Once-only via Box.targetReachedAt, so no hour-gate needed.
-        data.boxes = await this.sendBoxTargetAlerts.execute();
-      }
-
       log.info("Cron tick complete", { force, only: only ?? "all", ...data });
       res.status(200).json({ success: true, data });
     } catch (err) {
@@ -78,6 +135,13 @@ export class CronController {
     });
     const proc = await this.prisma.processedMessage.deleteMany({
       where: { processedAt: { lt: cutoff } },
+    });
+    const expired = new Date(Date.now() - 100 * 86400000);
+    await this.prisma.jobRun.deleteMany({
+      where: { startedAt: { lt: expired } },
+    });
+    await this.prisma.providerCall.deleteMany({
+      where: { createdAt: { lt: expired } },
     });
     return { conversations: conv.count, processed: proc.count };
   }

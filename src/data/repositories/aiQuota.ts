@@ -20,6 +20,7 @@ export async function reserveAiMessage(
 ): Promise<number | null> {
   if (limit <= 0) return null;
   const [result] = await db.$queryRaw<{ used: number }[]>`
+    WITH reserved AS (
     INSERT INTO "AiDailyUsage" AS usage ("userId", "day", "updateKeys")
     VALUES (${userId}, (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, ARRAY[${key}]::text[])
     ON CONFLICT ("userId") DO UPDATE SET
@@ -34,6 +35,13 @@ export async function reserveAiMessage(
     WHERE usage."day" < excluded."day" OR (usage."day" = excluded."day" AND (
       ${key} = ANY(usage."updateKeys") OR cardinality(usage."updateKeys") < ${limit}
     ))
-    RETURNING cardinality("updateKeys") AS used`;
+    RETURNING "userId", "day", cardinality("updateKeys") AS used
+    ), history AS (
+      INSERT INTO "DailyActivity" ("userId", day, credits)
+      SELECT "userId", day, used FROM reserved
+      ON CONFLICT ("userId", day) DO UPDATE SET
+        credits = GREATEST("DailyActivity".credits, excluded.credits)
+    )
+    SELECT used FROM reserved`;
   return result?.used ?? null;
 }

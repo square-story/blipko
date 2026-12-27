@@ -70,6 +70,7 @@ export class PrismaUserRepository implements IUserRepository {
   async findOnboardedWithTelegram(): Promise<User[]> {
     return this.prisma.user.findMany({
       where: {
+        control: { isNot: { suspended: true } },
         hasOnboarded: true,
         telegramId: { not: null },
       },
@@ -108,7 +109,9 @@ export class PrismaUserRepository implements IUserRepository {
       });
       if (!claimed.count) return null;
 
-      const target = await tx.user.findUnique({ where: { id: webUserId } });
+      const target = await tx.user.findUnique({
+        where: { id: webUserId, control: { isNot: { suspended: true } } },
+      });
       if (!target || (target.telegramId && target.telegramId !== telegramId))
         return null;
       const source = await tx.user.findUnique({ where: { telegramId } });

@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { timingSafeEqual } from "crypto";
 import { reserveAiMessage } from "../../data/repositories/aiQuota";
-import { aiScope, recordVoiceUsage } from "../../data/ai/usage";
+import { aiScope, measureCall } from "../../data/ai/usage";
 import {
   ProcessIncomingMessageUseCase,
   type PreparedMessage,
@@ -36,6 +36,7 @@ import { SendBudgetNudgesUseCase } from "../../application/use-cases/SendBudgetN
 import { PostRecurringChargesUseCase } from "../../application/use-cases/PostRecurringCharges";
 import { SendCycleReportUseCase } from "../../application/use-cases/SendCycleReport";
 import { SendBoxTargetAlertsUseCase } from "../../application/use-cases/SendBoxTargetAlerts";
+import { notifyAdmin } from "./adminAlerts";
 import { CronController } from "./CronController";
 import { prisma } from "../../data/prisma/client";
 import { IMessagingPlatform } from "../../application/interfaces/IMessagingPlatform";
@@ -178,7 +179,7 @@ export class TelegramWebhookController {
   }
 
   async handleWebhook(req: Request, res: Response, next: NextFunction) {
-    return aiScope.run({ inputTokens: 0, outputTokens: 0 }, () =>
+    return aiScope.run({ calls: [], inputTokens: 0, outputTokens: 0 }, () =>
       this.processUpdate(req, res, next),
     );
   }
@@ -242,6 +243,18 @@ export class TelegramWebhookController {
       const key = (cq ? "cb:" : "update:") + update.update_id;
       let toast: string | undefined;
       try {
+        const [owner, settings] = await Promise.all([
+          prisma.user.findUnique({
+            where: { telegramId: platformUserId },
+            select: { id: true, control: true },
+          }),
+          prisma.adminSettings.findUnique({ where: { id: 1 } }),
+        ]);
+        const control = owner?.control;
+        if (control?.suspended) {
+          res.status(200).json({ success: true });
+          return;
+        }
         if (await this.processedMessageRepository.isProcessed(key)) {
           await this.processedMessageRepository.deliverPending(
             key,
@@ -254,7 +267,14 @@ export class TelegramWebhookController {
         let reservedUser: string | undefined;
         const reserve = async (userId: string) => {
           if (reservedUser) return reservedUser === userId;
-          const limit = env.AI_DAILY_MESSAGE_LIMIT;
+          const base = settings?.dailyLimit ?? env.AI_DAILY_MESSAGE_LIMIT;
+          const limit =
+            base &&
+            owner?.id === userId &&
+            control?.limitUntil &&
+            control.limitUntil > new Date()
+              ? (control.dailyLimit ?? base)
+              : base;
           const used = await reserveAiMessage(prisma, userId, key, limit);
           logger.info("ai.quota", {
             userId,
@@ -270,19 +290,20 @@ export class TelegramWebhookController {
         };
         let transcribedText: string | undefined;
         let prepared: PreparedMessage | null = null;
-        if (audio && this.processVoiceMessage.enabled) {
-          const owner = await prisma.user.findUnique({
-            where: { telegramId: platformUserId },
-            select: { id: true },
-          });
+        if (
+          audio &&
+          this.processVoiceMessage.enabled &&
+          settings?.voice !== false
+        ) {
           if (!owner) prepared = { kind: "unlinked", platformUserId };
           else if (!(await reserve(owner.id)))
             prepared = { kind: "limited", platformUserId };
           else {
-            transcribedText = await this.processVoiceMessage.transcribe(
-              audio.file_id,
+            transcribedText = await measureCall(
+              "sarvam",
+              () => this.processVoiceMessage.transcribe(audio.file_id),
+              { seconds: audio.duration },
             );
-            recordVoiceUsage(owner.id, audio.duration);
           }
         }
         if (!audio || transcribedText !== undefined) {
@@ -309,7 +330,22 @@ export class TelegramWebhookController {
               ? prepared.context.user.id
               : undefined),
           async (tx, replies) => {
-            if (prepared) return incoming(tx, replies).apply(prepared);
+            if (prepared) {
+              const result = await incoming(tx, replies).apply(prepared);
+              const account = await tx.user.findUnique({
+                where: { telegramId: platformUserId },
+                select: { id: true },
+              });
+              if (account) {
+                await tx.$executeRaw`
+                  INSERT INTO "DailyActivity" ("userId", day, telegram, blocked)
+                  VALUES (${account.id}, (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, 1, ${prepared.kind === "limited" ? 1 : 0})
+                  ON CONFLICT ("userId", day) DO UPDATE SET
+                    "lastSeen" = CURRENT_TIMESTAMP, telegram = "DailyActivity".telegram + 1,
+                    blocked = "DailyActivity".blocked + excluded.blocked`;
+              }
+              return result;
+            }
             const response =
               'Voice messages are disabled — please type your expense instead, e.g. "chai 30".';
             await replies.sendMessage({ to: platformUserId, body: response });
@@ -337,6 +373,16 @@ export class TelegramWebhookController {
         // Record every reported model call, including fallbacks. A late
         // response must not add yesterday's tokens to a new quota window.
         const usage = aiScope.getStore();
+        if (usage?.userId && usage.calls.length) {
+          const userId = usage.userId;
+          await prisma.providerCall
+            .createMany({
+              data: usage.calls.map((call) => ({ ...call, userId })),
+            })
+            .catch((err) =>
+              logger.error("Could not record provider usage", { err }),
+            );
+        }
         if (usage?.userId && (usage.inputTokens || usage.outputTokens)) {
           await prisma.aiDailyUsage
             .updateMany({
@@ -353,6 +399,11 @@ export class TelegramWebhookController {
         if (cq) await this.messageService.acknowledgeInteraction(cq.id, toast);
       }
     } catch (error) {
+      void notifyAdmin(
+        prisma,
+        "webhook",
+        "A Telegram update failed. Check delivery and provider health.",
+      );
       logger.error("Webhook processing failed", {
         component: "telegram-webhook",
         updateId: (req.body as TelegramUpdate)?.update_id,
