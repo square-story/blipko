@@ -15,10 +15,11 @@ export class ProcessVoiceMessageUseCase {
   async transcribe(audioFileId: string): Promise<string> {
     const { buffer, mimeType } =
       await this.mediaService.downloadByFileId(audioFileId);
-    const fileName = `audio_${audioFileId}.${this.getFileExtension(mimeType)}`;
+    const fileName = `audio.${this.getFileExtension(mimeType)}`;
     const transcription = await this.transcriptionService.transcribe(
       buffer,
       fileName,
+      mimeType,
     );
     return transcription.text;
   }

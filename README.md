@@ -170,7 +170,7 @@ income tabs, CSV export), category & per-category-limit editing, recurring manag
 | Database | PostgreSQL via Prisma (hosted on Railway) |
 | AI parsing | OpenAI `gpt-6-luna` (primary) → Gemini 2.5 Flash (fallback), structured output |
 | Assistant | OpenAI tool-calling assistant over pre-computed data tools |
-| Voice | Sarvam AI transcription |
+| Voice | Sarvam Saaras v4 speech-to-text in English translation mode |
 | Messaging | Telegram Bot API (webhook) |
 | Scheduler | node-cron (recurring auto-post, nudges, pruning) |
 | Web | Next.js 16 (App Router) + React 19, NextAuth v5 (Google), Server Actions |
