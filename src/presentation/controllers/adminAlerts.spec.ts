@@ -38,6 +38,67 @@ describe("admin monitoring", () => {
       body: expect.stringContaining("90 minutes"),
     });
   });
+  it("only rearms a stale scheduler warning after another cleanup run", async () => {
+    const now = Date.now();
+    let latest: Date | undefined;
+    let sentAt = 0;
+    const db = {
+      jobRun: { findFirst: async () => latest && { startedAt: latest } },
+      $executeRaw: vi.fn(async (_sql, key, cutoff: Date) => {
+        expect(key).toBe("scheduler");
+        if (sentAt && sentAt >= +cutoff) return 0;
+        sentAt = Date.now();
+        return 1;
+      }),
+    } as unknown as PrismaClient;
+    const check = () => checkScheduler(db, now);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(now);
+      await check();
+      expect(mocks.send).not.toHaveBeenCalled();
+      vi.setSystemTime(now + 91 * 60_000);
+      await check();
+      vi.setSystemTime(now + 180 * 60_000);
+      await check();
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      latest = new Date();
+      await check();
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(now + 280 * 60_000);
+      await check();
+      expect(mocks.send).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips the backup tick when the bot already claimed the interval", async () => {
+    const db = { $executeRaw: vi.fn().mockResolvedValue(0) };
+    const cron = new CronController(
+      ...([{}, {}, {}, {}, db, "secret"] as unknown as ConstructorParameters<
+        typeof CronController
+      >),
+    );
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await cron.handleTick(
+      {
+        headers: { "x-cron-secret": "secret" },
+        query: { scheduled: "1" },
+      } as unknown as Request,
+      res as unknown as Response,
+      (err) => {
+        throw err;
+      },
+    );
+    expect(db.$executeRaw).toHaveBeenCalledOnce();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      data: { skipped: true },
+    });
+  });
+
   it("does not resend an already claimed alert", async () => {
     const db = {
       $executeRaw: vi.fn().mockResolvedValue(0),

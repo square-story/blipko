@@ -1,15 +1,10 @@
 name: cron-tick
 
-# Drives the backend's scheduled jobs (nudges, cycle report, recurring). Each job
-# self-gates on a multi-hour window in the user's local timezone and is deduped by
-# its own ledger, so a dense UTC tick covers every local window once per day and
-# extra ticks are no-ops. Runs on a schedule + on-demand via the Actions tab.
-#
-# Every 20 min, not hourly: GitHub's shared schedulers routinely delay runs by
-# 20-50 min and drop them under load, and ":00" is the most congested slot.
+# Backup for the bot's timer. Automatic triggers share a database claim.
+# A manual dispatch runs immediately with normal user time windows.
 on:
   schedule:
-    - cron: "*/20 * * * *"
+    - cron: "7,27,47 * * * *"
   workflow_dispatch: {}
 
 jobs:
@@ -19,7 +14,7 @@ jobs:
       - name: POST /api/cron/tick
         run: |
           code=$(curl -sS -o /tmp/out -w "%{http_code}" -X POST \
-            "https://blipko-production.up.railway.app/api/cron/tick" \
+            "https://blipko-production.up.railway.app/api/cron/tick?scheduled=${{ github.event_name == 'schedule' && '1' || '0' }}" \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}")
           echo "HTTP $code"
           cat /tmp/out; echo

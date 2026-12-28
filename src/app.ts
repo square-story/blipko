@@ -7,7 +7,10 @@ import { publishAiLimit } from "./data/repositories/aiQuota";
 import { prisma } from "./data/prisma/client";
 import { telegramRoutes } from "./presentation/routes/telegramRoutes";
 import { cronRoutes } from "./presentation/routes/cronRoutes";
-import { telegramWebhookController } from "./presentation/controllers/TelegramWebhookController";
+import {
+  cronController,
+  telegramWebhookController,
+} from "./presentation/controllers/TelegramWebhookController";
 import { logger } from "./utils/logger";
 
 const app: Application = express();
@@ -28,7 +31,7 @@ const webhookLimiter = rateLimit({
 
 app.use("/api/webhooks", webhookLimiter);
 app.use("/api/webhooks/telegram", telegramRoutes);
-// Scheduled jobs, driven by GitHub Actions (guarded by CRON_SECRET).
+// Authenticated backup and manual job triggers.
 app.use("/api/cron", cronRoutes);
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
@@ -50,7 +53,22 @@ if (process.env.NODE_ENV !== "test") {
       10 * 60_000,
     ).unref();
   }
+  let timer: NodeJS.Timeout | undefined;
+  let running: Promise<unknown> | undefined;
   const server = app.listen(port, () => {
+    if (process.env.RAILWAY_ENVIRONMENT_NAME === "production") {
+      const poll = () => {
+        if (running) return;
+        running = cronController
+          .runScheduled()
+          .catch((err) => logger.error("Scheduled tick failed", { err }))
+          .finally(() => {
+            running = undefined;
+          });
+      };
+      poll();
+      timer = setInterval(poll, 60_000).unref();
+    }
     process.stdout.write(`🚀 Blipko budget bot listening on port ${port}\n`);
     publishAiLimit(prisma, env.AI_DAILY_MESSAGE_LIMIT).catch((err) =>
       logger.error("Could not publish the AI message limit", { err }),
@@ -67,7 +85,9 @@ if (process.env.NODE_ENV !== "test") {
 
   function shutdown() {
     logger.info("Shutting down gracefully");
+    clearInterval(timer);
     server.close(async () => {
+      await running;
       await prisma.$disconnect();
       process.exit(0);
     });

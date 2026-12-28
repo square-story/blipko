@@ -8,14 +8,18 @@ export async function notifyAdmin(
   db: PrismaClient,
   key: string,
   message: string,
+  lastRun?: Date,
 ) {
   const to = env.ADMIN_TELEGRAM_CHAT_ID;
   if (!to) return;
   try {
+    // A scheduler incident ends only when a later cleanup runs. Other
+    // notifications keep their hourly cooldown.
+    const cutoff = lastRun ?? Prisma.sql`CURRENT_TIMESTAMP - interval '1 hour'`;
     const claimed = await db.$executeRaw`
       INSERT INTO "AdminAlert" (key) VALUES (${key})
       ON CONFLICT (key) DO UPDATE SET "sentAt" = CURRENT_TIMESTAMP
-      WHERE "AdminAlert"."sentAt" < CURRENT_TIMESTAMP - interval '1 hour'`;
+      WHERE "AdminAlert"."sentAt" < ${cutoff}`;
     if (!claimed) return;
     try {
       await new TelegramMessageService().sendMessage({
@@ -73,7 +77,7 @@ export async function checkAlerts(
     );
 }
 
-// This check runs independently of the GitHub scheduler it monitors.
+// This check runs independently of the scheduled jobs it monitors.
 export async function checkScheduler(db: PrismaClient, started: number) {
   if (!env.ADMIN_TELEGRAM_CHAT_ID) return;
   try {
@@ -87,6 +91,7 @@ export async function checkScheduler(db: PrismaClient, started: number) {
         db,
         "scheduler",
         "No scheduled cleanup run in 90 minutes.",
+        latest?.startedAt ?? new Date(0),
       );
   } catch {
     logger.warn("Could not check scheduler status");

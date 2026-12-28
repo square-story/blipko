@@ -172,7 +172,7 @@ income tabs, CSV export), category & per-category-limit editing, recurring manag
 | Assistant | OpenAI tool-calling assistant over pre-computed data tools |
 | Voice | Sarvam Saaras v4 speech-to-text in English translation mode |
 | Messaging | Telegram Bot API (webhook) |
-| Scheduler | node-cron (recurring auto-post, nudges, pruning) |
+| Scheduler | Railway bot timer with GitHub Actions backup |
 | Web | Next.js 16 (App Router) + React 19, NextAuth v5 (Google), Server Actions |
 | Tests | Vitest (unit) + Playwright (API/E2E) |
 
@@ -374,10 +374,15 @@ or does not match the signed-in account. No payment setup is required.
   Recurring entries continue to run.
 - Telegram alerts cover webhook errors, failed jobs, no cleanup run for 90
   minutes, replies pending over 15 minutes, three or more failed provider calls
-  in an hour and the optional daily USD threshold. Each alert type is limited
-  to one notification per hour. Alerts depend on the bot, database and Telegram
+  in an hour and the optional daily USD threshold. A missing cleanup triggers
+  one notification until another cleanup runs. Other alerts are limited to one
+  per type per hour. Alerts depend on the bot, database and Telegram
   being available. Use external uptime monitoring for complete outages.
-- Use the workflow link in System health to trigger an ordinary scheduled tick.
+- In Railway production (`RAILWAY_ENVIRONMENT_NAME=production`), the bot checks
+  for due jobs on startup and every minute. The bot and scheduled GitHub Actions
+  requests share a 20-minute database claim. A restart cannot replay the same
+  batch. The watchdog checks actual cleanup runs separately every 10 minutes.
+- Use the workflow link in System health to trigger an immediate manual tick.
   It respects time windows and existing deduplication. Per-user failures appear
   in the job history even when the rest of a batch finishes.
 - Cleanup removes provider call and job records after 100 days. Account deletion
